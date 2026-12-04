@@ -182,7 +182,7 @@ def parse_args():
                    help="Completions sampled per prompt (GRPO group size).")
     p.add_argument("--max_completion_length", type=int, default=32,
                    help="Max tokens in a generated completion.")
-    p.add_argument("--temperature", type=float, default=1.0,
+    p.add_argument("--temperature", type=float, default=0.9,
                    help="Sampling temperature. Higher = more diverse generations "
                         "(GRPO needs diversity to compute meaningful advantages). "
                         "Try 1.0-1.3.")
