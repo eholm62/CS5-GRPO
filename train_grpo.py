@@ -51,6 +51,77 @@ class RewardLoggerCallback(TrainerCallback):
 
 
 # --------------------------------------------------------------------------- #
+# Optional prompt/completion observation
+# --------------------------------------------------------------------------- #
+class ObservationBuffer:
+    """Holds the most recent (prompts, completions, rewards) batch so a
+    TrainerCallback can print it at logging time."""
+    def __init__(self):
+        self._batch = None
+    def record(self, prompts, completions, rewards):
+        self._batch = (prompts, completions, rewards)
+    def take(self):
+        batch = self._batch
+        self._batch = None
+        return batch
+
+
+class PromptCompletionLoggerCallback(TrainerCallback):
+    """Prints the input prompts and all sampled completions at each logging step."""
+    def __init__(self, buffer: "ObservationBuffer", num_generations: int):
+        self.buffer = buffer
+        self.num_generations = num_generations
+
+    def on_log(self, args, state, control, logs=None, **kwargs):
+        if not logs or "reward" not in logs:
+            return
+        batch = self.buffer.take()
+        if batch is None:
+            return
+        prompts, completions, rewards = batch
+        self._print(state.global_step, prompts, completions, rewards)
+
+    @staticmethod
+    def _completion_text(completion) -> str:
+        if isinstance(completion, list):
+            parts = []
+            for msg in completion:
+                if isinstance(msg, dict):
+                    parts.append(msg.get("content", ""))
+                else:
+                    parts.append(str(msg))
+            return "".join(parts)
+        return str(completion)
+
+    def _print(self, step, prompts, completions, rewards):
+        n = len(completions)
+        g = self.num_generations
+        sep = "=" * 70
+        print(f"\n{sep}\n  OBSERVATION @ step {step}\n{sep}")
+        for i in range(0, n, g):
+            prompt = prompts[i] if (prompts is not None and i < len(prompts)) else "<unknown>"
+            print(f"\n  --- Prompt {i // g + 1}: {prompt}")
+            for j in range(g):
+                idx = i + j
+                if idx >= n:
+                    break
+                text = self._completion_text(completions[idx])
+                rw = rewards[idx] if (rewards is not None and idx < len(rewards)) else "?"
+                print(f"      [gen {j + 1}] reward={rw} | {text}")
+        print(f"{sep}\n")
+
+
+def make_observing_reward(reward_fn, buffer: "ObservationBuffer"):
+    """Wrap a reward fn so the (prompt, completion, reward) batch is captured
+    for observation before delegating to the original reward fn."""
+    def wrapper(**kwargs):
+        rewards = reward_fn(**kwargs)
+        buffer.record(kwargs.get("prompt"), kwargs.get("completions"), rewards)
+        return rewards
+    return wrapper
+
+
+# --------------------------------------------------------------------------- #
 # Data loading
 # --------------------------------------------------------------------------- #
 def load_csv(path: str) -> List[Dict[str, str]]:
@@ -205,6 +276,9 @@ def parse_args():
 
     # Misc
     p.add_argument("--use_lora", action="store_true")
+    p.add_argument("--log_prompts", action="store_true",
+                   help="Print each input prompt and its sampled completions at "
+                        "every logging step (default: off).")
     return p.parse_args()
 
 
@@ -273,15 +347,23 @@ def main():
     reward_log_path = "reward_log.jsonl"
     reward_logger = RewardLoggerCallback(reward_log_path)
 
+    # --- Optional prompt/completion observation --------------------------------- #
+    reward_func = reward_accuracy
+    callbacks = [reward_logger]
+    if args.log_prompts:
+        obs_buffer = ObservationBuffer()
+        reward_func = make_observing_reward(reward_accuracy, obs_buffer)
+        callbacks.append(PromptCompletionLoggerCallback(obs_buffer, args.num_generations))
+
     trainer = GRPOTrainer(
         model=model,
         args=grpo_config,
         train_dataset=dataset,
         eval_dataset=None,
-        reward_funcs=reward_accuracy,
+        reward_funcs=reward_func,
         processing_class=tokenizer,
         peft_config=peft_config,
-        callbacks=[reward_logger],
+        callbacks=callbacks,
     )
 
     # --- Train (with best-effort save on interrupt) -------------------------------- #
