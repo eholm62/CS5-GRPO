@@ -274,38 +274,6 @@ class GRPOTrainer(Trainer):
 
     @torch.no_grad()
     def _sample_completions(self, model, prompts):
-        """
-        [Fix B] One generate() call per BATCH, with rows in
-        [p0 x G, p1 x G, ...] order — matches TRL's generation batching
-        so the sampling RNG stream (and therefore completions under a
-        fixed seed) is identical to TRL's.
-
-        [Fix C] An explicit GenerationConfig is passed, which REPLACES
-        the model's hub generation_config (e.g. opt-125m ships
-        no_repeat_ngram_size=3, max_length=20, pad_token_id=1). This is
-        what TRL does; leaking the hub config was a major source of
-        divergence (and a suspected trigger for multinomial failures).
-
-        [Fix D] The previous try/except RuntimeError -> greedy fallback
-        is REMOVED. It masked non-finite-logit failures and silently
-        produced degenerate completions (reward=0.0 in the unit test).
-        A real generation failure now raises, at the exact failing step,
-        just like TRL would.
-
-        [Fix F] Prompts in one batch have different token lengths, and
-        torch.cat(dim=0) requires identical sizes in all other dims
-        (crashed with "Expected size 7 but got size 8"). Prompts are
-        therefore LEFT-PADDED with pad_token_id to the batch max length
-        (with a matching attention mask of 0s over the pad region)
-        before the single generate() call — the same thing TRL's
-        prompt collator does. Left-padding (rather than right-padding)
-        is required for causal-LM generation so padded positions are not
-        attended as if they were real context tokens. After padding,
-        every batched row has the same prompt length L_pad, so the
-        completion for row r is simply out[r, L_pad:].
-
-        Completions are trimmed at the first EOS token.
-        """
         tok = self.processing_class
         G = int(self.args.num_generations)
         temperature = float(getattr(self.args, "temperature", 1.0) or 1.0)
@@ -313,7 +281,20 @@ class GRPOTrainer(Trainer):
         top_k = int(getattr(self.args, "top_k", 0) or 0)
         do_sample = temperature > 0.0
 
-        eos_id = tok.eos_token_id if tok.eos_token_id is not None else self._pad_token_id
+        # [Change 1] Collect ALL valid EOS token IDs (e.g. <|im_end|> and <|endoftext|>)
+        eos_ids_set = set()
+        for src in (
+            getattr(tok, "eos_token_id", None),
+            getattr(getattr(model, "generation_config", None), "eos_token_id", None),
+            getattr(getattr(model, "config", None), "eos_token_id", None),
+        ):
+            if isinstance(src, (list, tuple, set)):
+                eos_ids_set.update(int(x) for x in src if x is not None)
+            elif src is not None:
+                eos_ids_set.add(int(src))
+        if not eos_ids_set and self._pad_token_id is not None:
+            eos_ids_set.add(int(self._pad_token_id))
+        eos_ids_list = sorted(eos_ids_set)
 
         # Encode all prompts in the batch (original, unpadded).
         encs, prompt_lens = [], []
@@ -327,11 +308,7 @@ class GRPOTrainer(Trainer):
             encs.append(enc)
             prompt_lens.append(enc["input_ids"].shape[1])
 
-        # [Fix F] Left-pad prompts to the batch's max prompt length so
-        # they can form a rectangular tensor for a single generate call.
-        # Note: enc["input_ids"][0] / enc["attention_mask"][0] are 1D
-        # tensors [pl], so the pad pieces must also be 1D and the
-        # concatenation along dim=0.
+        # Left-pad prompts to the batch's max prompt length
         L_pad = max(prompt_lens)
         padded_ids, padded_am = [], []
         for enc, pl in zip(encs, prompt_lens):
@@ -359,16 +336,16 @@ class GRPOTrainer(Trainer):
         base_ids = torch.stack(padded_ids, dim=0)     # [P, L_pad]
         base_am = torch.stack(padded_am, dim=0)       # [P, L_pad]
 
-        # [Fix B] Batch all G copies: rows in [p0 x G, p1 x G, ...] order.
+        # Batch all G copies: rows in [p0 x G, p1 x G, ...] order.
         input_ids = base_ids.repeat_interleave(G, dim=0).to(model.device)
         attention_mask = base_am.repeat_interleave(G, dim=0).to(model.device)
 
-        # [Fix C] Explicit GenerationConfig replaces the hub config.
+        # [Change 2] Pass eos_ids_list into GenerationConfig
         generation_config = GenerationConfig(
             max_new_tokens=self._max_completion_length(),
             do_sample=do_sample,
             pad_token_id=self._pad_token_id,
-            eos_token_id=eos_id,
+            eos_token_id=eos_ids_list if eos_ids_list else None,
             temperature=temperature,
             top_p=top_p,
             top_k=top_k,
@@ -386,26 +363,30 @@ class GRPOTrainer(Trainer):
             if was_training:
                 model.train()
 
-        # Split the output back into per-sample completions. Every row
-        # shares the padded prompt length L_pad, so the completion for
-        # row r is out[r, L_pad:], trimmed at the first EOS token.
+        # Split the output back into per-sample completions.
         flat_prompts, pids_list, cids_list = [], [], []
+        eos_tensor = (
+            torch.tensor(eos_ids_list, device=out.device, dtype=out.dtype)
+            if eos_ids_list
+            else None
+        )
         row = 0
         for i, p in enumerate(prompts):
             for _ in range(G):
                 flat_prompts.append(p)
-                # Keep the ORIGINAL (unpadded) prompt ids for the training batch.
                 pids_list.append(encs[i]["input_ids"][0].cpu())
 
                 completion = out[row, L_pad:]
-                if eos_id is not None:
-                    eos_positions = (completion == eos_id).nonzero(as_tuple=True)[0]
+                # [Change 3] Trim at the first occurrence of ANY valid EOS token ID
+                if eos_tensor is not None:
+                    eos_positions = torch.isin(completion, eos_tensor).nonzero(as_tuple=True)[0]
                     if len(eos_positions) > 0:
                         completion = completion[: eos_positions[0].item() + 1]
                 cids_list.append(completion.cpu())
                 row += 1
 
         return flat_prompts, pids_list, cids_list
+
 
     # ------------------------------------------------------------------
     # Batch construction
