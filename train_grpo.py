@@ -347,9 +347,9 @@ def parse_args():
     p.add_argument("--output_dir", default="./grpo_checkpoints")
 
     # Training duration
-    p.add_argument("--num_epochs", type=int, default=2,
+    p.add_argument("--num_epochs", type=int, default=1,
                    help="Number of full passes over the dataset (ignored if --max_steps > 0).")
-    p.add_argument("--max_steps", type=int, default=-1,
+    p.add_argument("--max_steps", type=int, default=8000,
                    help="Stop after this many optimizer steps (-1 = use --num_epochs).")
 
     # Batch / sampling
@@ -367,7 +367,7 @@ def parse_args():
                    help="Nucleus sampling cutoff. 0.9-1.0 typical for GRPO.")
 
     # Optimization
-    p.add_argument("--learning_rate", type=float, default=3e-5,
+    p.add_argument("--learning_rate", type=float, default=1.5e-5,
                    help="Peak LR. 5e-6 to 1e-5 typical for GRPO on small models.")
     p.add_argument("--logging_steps", type=int, default=10,
                    help="Log reward every N optimizer steps.")
