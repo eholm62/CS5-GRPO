@@ -164,6 +164,7 @@ def reward_accuracy(
     1.0 if the completion contains exactly one strictly formatted <answer=N> tag
       and N matches count_char(text_used, letter_used).
     0.1 if exactly one properly formatted <answer=N> tag is present but the answer is wrong.
+    0.01 if the tag appears before the 6th character.
     0.0 otherwise (no tag, multiple tags, malformed tag, or missing inputs).
     """
     tag_pattern = re.compile(r"<answer=(\d+)>")
@@ -177,9 +178,14 @@ def reward_accuracy(
             rewards.append(0.0)
             continue
 
-        matches = tag_pattern.findall(text)
-        if len(matches) == 1:
-            answer_int = int(matches[0])
+        matches = tag_pattern.finditer(text)
+        match_list = list(matches)
+        if len(match_list) == 1:
+            # If the tag appears before the 9th character, only 0.01 reward.
+            if match_list[0].start() < 8:
+                rewards.append(0.01)
+                continue
+            answer_int = int(match_list[0].group(1))
             if answer_int == expected_int:
                 rewards.append(1.0)
             else:
@@ -187,7 +193,6 @@ def reward_accuracy(
         else:
             rewards.append(0.0)
     return rewards
-
 
 def count_char(text_used: str, char_used: str) -> int:
     count = 0
@@ -246,11 +251,11 @@ def save_final_checkpoint(trainer, tokenizer, args, interrupted: bool = False) -
 def parse_args():
     p = argparse.ArgumentParser()
     p.add_argument("--csv", required=True, help="Path to the CSV data file.")
-    p.add_argument("--model", default="Qwen/Qwen2.5-0.5B")
+    p.add_argument("--model", default="Qwen/Qwen2.5-1.5B-Instruct")
     p.add_argument("--output_dir", default="./grpo_checkpoints")
 
     # Training duration
-    p.add_argument("--num_epochs", type=int, default=3,
+    p.add_argument("--num_epochs", type=int, default=2,
                    help="Number of full passes over the dataset (ignored if --max_steps > 0).")
     p.add_argument("--max_steps", type=int, default=-1,
                    help="Stop after this many optimizer steps (-1 = use --num_epochs).")
@@ -270,7 +275,7 @@ def parse_args():
                    help="Nucleus sampling cutoff. 0.9-1.0 typical for GRPO.")
 
     # Optimization
-    p.add_argument("--learning_rate", type=float, default=5e-6,
+    p.add_argument("--learning_rate", type=float, default=3e-5,
                    help="Peak LR. 5e-6 to 1e-5 typical for GRPO on small models.")
     p.add_argument("--logging_steps", type=int, default=10,
                    help="Log reward every N optimizer steps.")
@@ -303,7 +308,7 @@ def main():
         raise SystemExit("No rows found in CSV.")
     
     # Add extra instruction to each prompt
-    system_instruction = "Please provide your final integer answer within the answer tag as such: <answer=5>. Example: \"Count 'a' in 'BANANA'. B(0), A(1), N(1), A(2), N(2), A(3). <answer=3>\".\n"
+    system_instruction = "Count how many times the target letter appears (case-insensitive) by checking each word one by one, writing the count for each word, and then summing them inside <answer=N>. Do not write code. Example: Count 'a' in 'banana cat dog'. banana=3, cat=1, dog=0. <answer=4>\n"
     for row in rows:
         row["prompt"] = system_instruction + row["prompt"]
         
