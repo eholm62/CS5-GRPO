@@ -16,7 +16,7 @@ from typing import Any, Dict, List
 import datasets
 import torch
 from transformers import AutoModelForCausalLM, AutoTokenizer, TrainerCallback
-from grpo import GRPOConfig, GRPOTrainer
+from trl import GRPOConfig, GRPOTrainer
 
 
 # --------------------------------------------------------------------------- #
@@ -116,7 +116,7 @@ def make_observing_reward(reward_fn, buffer: "ObservationBuffer"):
     for observation before delegating to the original reward fn."""
     def wrapper(**kwargs):
         rewards = reward_fn(**kwargs)
-        buffer.record(kwargs.get("prompt"), kwargs.get("completions"), rewards)
+        buffer.record(kwargs.get("prompts"), kwargs.get("completions"), rewards)
         return rewards
     return wrapper
 
@@ -138,26 +138,17 @@ def load_csv(path: str) -> List[Dict[str, str]]:
         if has_header:
             next(reader, None)
         for line in reader:
-            if not line or len(line) < 4:
+            if not line or len(line) < 3:
                 continue
-            prompt, target_count, difficulty, text_used = (c.strip() for c in line[:4])
-            if not prompt or not prompt.isdigit() and not _try_int(target_count):
+            prompt, text_used, letter_used = (c.strip() for c in line[:3])
+            if not prompt or not text_used or not letter_used:
                 continue
             rows.append({
                 "prompt": prompt,
-                "target_count": target_count,
-                "difficulty_level": difficulty,
                 "text_used": text_used,
+                "letter_used": letter_used,
             })
     return rows
-
-
-def _try_int(s: str) -> bool:
-    try:
-        int(s)
-        return True
-    except ValueError:
-        return False
 
 
 # --------------------------------------------------------------------------- #
@@ -165,27 +156,45 @@ def _try_int(s: str) -> bool:
 # --------------------------------------------------------------------------- #
 def reward_accuracy(
     completions: List[List[Dict[str, str]]],
-    target_count: List[str],
+    text_used: List[str],
+    letter_used: List[str],
     **_: Any,
 ) -> List[float]:
     """
-    1.0 if the model's completion contains the correct count as its last number.
-    0.0 otherwise. No partial credit.
+    1.0 if the completion contains exactly one strictly formatted <answer=N> tag
+      and N matches count_char(text_used, letter_used).
+    0.1 if exactly one properly formatted <answer=N> tag is present but the answer is wrong.
+    0.0 otherwise (no tag, multiple tags, malformed tag, or missing inputs).
     """
+    tag_pattern = re.compile(r"<answer=(\d+)>")
     rewards = []
-    for completion, expected in zip(completions, target_count):
+    for completion, tu, lu in zip(completions, text_used, letter_used):
         text = completion[0]["content"] if isinstance(completion, list) else str(completion)
-        found = re.findall(r"-?\d+", text)
+
         try:
-            expected_int = int(str(expected).strip())
-        except (ValueError, TypeError):
+            expected_int = count_char(tu, lu)
+        except Exception:
             rewards.append(0.0)
             continue
-        if found and int(found[-1]) == expected_int:
-            rewards.append(1.0)
+
+        matches = tag_pattern.findall(text)
+        if len(matches) == 1:
+            answer_int = int(matches[0])
+            if answer_int == expected_int:
+                rewards.append(1.0)
+            else:
+                rewards.append(0.1)
         else:
             rewards.append(0.0)
     return rewards
+
+
+def count_char(text_used: str, char_used: str) -> int:
+    count = 0
+    for char in text_used:
+        if (char.upper() == char_used.upper()):
+            count += 1
+    return count
 
 
 # --------------------------------------------------------------------------- #
@@ -237,7 +246,7 @@ def save_final_checkpoint(trainer, tokenizer, args, interrupted: bool = False) -
 def parse_args():
     p = argparse.ArgumentParser()
     p.add_argument("--csv", required=True, help="Path to the CSV data file.")
-    p.add_argument("--model", default="Qwen/Qwen2.5-0.5B-Instruct")
+    p.add_argument("--model", default="Qwen/Qwen2.5-0.5B")
     p.add_argument("--output_dir", default="./grpo_checkpoints")
 
     # Training duration
@@ -251,7 +260,7 @@ def parse_args():
                    help="Prompts per training step.")
     p.add_argument("--num_generations", type=int, default=8,
                    help="Completions sampled per prompt (GRPO group size).")
-    p.add_argument("--max_completion_length", type=int, default=32,
+    p.add_argument("--max_completion_length", type=int, default=96,
                    help="Max tokens in a generated completion.")
     p.add_argument("--temperature", type=float, default=0.9,
                    help="Sampling temperature. Higher = more diverse generations "
@@ -292,6 +301,12 @@ def main():
     rows = load_csv(args.csv)
     if not rows:
         raise SystemExit("No rows found in CSV.")
+    
+    # Add extra instruction to each prompt
+    system_instruction = "Please provide your final integer answer within the answer tag as such: <answer=5>. Example: \"Count 'a' in 'BANANA'. B(0), A(1), N(1), A(2), N(2), A(3). <answer=3>\".\n"
+    for row in rows:
+        row["prompt"] = system_instruction + row["prompt"]
+        
     print(f"Loaded {len(rows)} rows from {args.csv}")
     dataset = datasets.Dataset.from_list(rows)
 
