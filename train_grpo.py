@@ -36,6 +36,7 @@ class RewardLoggerCallback(TrainerCallback):
             "step": state.global_step,
             "epoch": round(state.epoch, 4) if state.epoch is not None else None,
             "reward": logs.get("reward"),
+            "exact_accuracy": logs.get("rewards/exact_accuracy/mean"),  # <--- Logged to reward_log.jsonl!
             "loss": logs.get("loss"),
             "learning_rate": logs.get("learning_rate"),
             "kl": logs.get("kl"),
@@ -54,12 +55,12 @@ class RewardLoggerCallback(TrainerCallback):
 # Optional prompt/completion observation
 # --------------------------------------------------------------------------- #
 class ObservationBuffer:
-    """Holds the most recent (prompts, completions, rewards) batch so a
+    """Holds the most recent (prompts, completions, rewards, exact_matches) batch so a
     TrainerCallback can print it at logging time."""
     def __init__(self):
         self._batch = None
-    def record(self, prompts, completions, rewards):
-        self._batch = (prompts, completions, rewards)
+    def record(self, prompts, completions, rewards, exact_matches=None):
+        self._batch = (prompts, completions, rewards, exact_matches)
     def take(self):
         batch = self._batch
         self._batch = None
@@ -78,8 +79,8 @@ class PromptCompletionLoggerCallback(TrainerCallback):
         batch = self.buffer.take()
         if batch is None:
             return
-        prompts, completions, rewards = batch
-        self._print(state.global_step, prompts, completions, rewards)
+        prompts, completions, rewards, exact_matches = batch
+        self._print(state.global_step, prompts, completions, rewards, exact_matches)
 
     @staticmethod
     def _completion_text(completion) -> str:
@@ -93,11 +94,15 @@ class PromptCompletionLoggerCallback(TrainerCallback):
             return "".join(parts)
         return str(completion)
 
-    def _print(self, step, prompts, completions, rewards):
+    def _print(self, step, prompts, completions, rewards, exact_matches=None):
         n = len(completions)
         g = self.num_generations
         sep = "=" * 70
-        print(f"\n{sep}\n  OBSERVATION @ step {step}\n{sep}")
+        acc_str = ""
+        if exact_matches:
+            acc = sum(exact_matches) / len(exact_matches)
+            acc_str = f" | Batch Exact Acc: {acc:.1%}"
+        print(f"\n{sep}\n  OBSERVATION @ step {step}{acc_str}\n{sep}")
         for i in range(0, n, g):
             prompt = prompts[i] if (prompts is not None and i < len(prompts)) else "<unknown>"
             print(f"\n  --- Prompt {i // g + 1}: {prompt}")
@@ -107,7 +112,8 @@ class PromptCompletionLoggerCallback(TrainerCallback):
                     break
                 text = self._completion_text(completions[idx])
                 rw = rewards[idx] if (rewards is not None and idx < len(rewards)) else "?"
-                print(f"      [gen {j + 1}] reward={rw} | {text}")
+                mark = "✓" if (exact_matches and idx < len(exact_matches) and exact_matches[idx] > 0.5) else "✗"
+                print(f"      [gen {j + 1}] {mark} reward={rw} | {text}")
         print(f"{sep}\n")
 
 
@@ -116,9 +122,11 @@ def make_observing_reward(reward_fn, buffer: "ObservationBuffer"):
     for observation before delegating to the original reward fn."""
     def wrapper(**kwargs):
         rewards = reward_fn(**kwargs)
-        buffer.record(kwargs.get("prompts"), kwargs.get("completions"), rewards)
+        exact_matches = [1.0 if r > 0.55 else 0.0 for r in rewards]
+        buffer.record(kwargs.get("prompts"), kwargs.get("completions"), rewards, exact_matches)
         return rewards
     return wrapper
+
 
 
 # --------------------------------------------------------------------------- #
@@ -215,10 +223,11 @@ def reward_accuracy(
 
         answer_val = int(matches[0].group(1))
 
-        if matches[0].start() < 8:
-            # early tag — immediate low score
-            rewards.append(0.01)
+        first_eq = text.find("=")
+        if first_eq == -1 or matches[0].start() <= first_eq:
+            rewards.append(0.01) # Tag came before any word=N scratchpad work!
             continue
+
 
         format_score = 0.05
 
@@ -293,6 +302,17 @@ def reward_accuracy(
 
     return rewards
 
+def exact_accuracy(
+    completions: List[List[Dict[str, str]]],
+    text_used: List[str],
+    letter_used: List[str],
+    **kwargs: Any,
+) -> List[float]:
+    """Zero-weight logging metric: 1.0 if final answer & scratchpad addition are both valid, else 0.0."""
+    rewards = reward_accuracy(completions, text_used, letter_used, **kwargs)
+    return [1.0 if r > 0.55 else 0.0 for r in rewards]
+
+
 
 # --------------------------------------------------------------------------- #
 # Final checkpoint saving
@@ -359,7 +379,7 @@ def parse_args():
                    help="Completions sampled per prompt (GRPO group size).")
     p.add_argument("--max_completion_length", type=int, default=96,
                    help="Max tokens in a generated completion.")
-    p.add_argument("--temperature", type=float, default=0.9,
+    p.add_argument("--temperature", type=float, default=1.1,
                    help="Sampling temperature. Higher = more diverse generations "
                         "(GRPO needs diversity to compute meaningful advantages). "
                         "Try 1.0-1.3.")
@@ -434,27 +454,27 @@ def main():
 
     # --- GRPO config ------------------------------------------------------------ #
     grpo_config = GRPOConfig(
-        output_dir=args.output_dir,
-        num_generations=args.num_generations,
-        max_completion_length=args.max_completion_length,
-        temperature=args.temperature,
-        top_p=args.top_p,
-        learning_rate=args.learning_rate,
-        lr_scheduler_type="cosine",
-        per_device_train_batch_size=args.batch_size,
-        gradient_accumulation_steps=1,
-        num_train_epochs=args.num_epochs,
-        max_steps=args.max_steps,          # -1 → use epochs
-        beta=0.01,
-        report_to=[],
-        bf16=True,
-        remove_unused_columns=False,
-        dataloader_num_workers=0,
-        save_strategy="epoch",
-        save_total_limit=args.save_total_limit,
-        logging_steps=args.logging_steps,
-    )
-
+            output_dir=args.output_dir,
+            num_generations=args.num_generations,
+            max_completion_length=args.max_completion_length,
+            temperature=args.temperature,
+            top_p=args.top_p,
+            learning_rate=args.learning_rate,
+            lr_scheduler_type="cosine",
+            per_device_train_batch_size=args.batch_size,
+            gradient_accumulation_steps=1,
+            num_train_epochs=args.num_epochs,
+            max_steps=args.max_steps,          # -1 → use epochs
+            beta=0.01,
+            reward_weights=[1.0, 0.0],         # <--- 1.0 for reward, 0.0 for exact_accuracy (logging only!)
+            report_to=[],
+            bf16=True,
+            remove_unused_columns=False,
+            dataloader_num_workers=0,
+            save_strategy="epoch",
+            save_total_limit=args.save_total_limit,
+            logging_steps=args.logging_steps,
+        )
     # --- Trainer ------------------------------------------------------------------ #
     reward_log_path = "reward_log.jsonl"
     reward_logger = RewardLoggerCallback(reward_log_path)
@@ -472,7 +492,7 @@ def main():
         args=grpo_config,
         train_dataset=dataset,
         eval_dataset=None,
-        reward_funcs=reward_func,
+        reward_funcs=[reward_func, exact_accuracy],  # <--- Pass both here!
         processing_class=tokenizer,
         peft_config=peft_config,
         callbacks=callbacks,
