@@ -159,33 +159,6 @@ def count_char(text: str, char: str) -> int:
     return text.lower().count(char.lower())
 
 
-import re
-from typing import Any, Dict, List
-
-
-def count_char(text: str, char: str) -> int:
-    """Count occurrences of *char* in *text* (case-insensitive)."""
-    return text.lower().count(char.lower())
-
-
-import re
-from typing import Any, Dict, List
-
-
-def count_char(text: str, char: str) -> int:
-    """Count occurrences of *char* in *text* (case-insensitive)."""
-    return text.lower().count(char.lower())
-
-
-import re
-from typing import Any, Dict, List
-
-
-def count_char(text: str, char: str) -> int:
-    """Count occurrences of *char* in *text* (case-insensitive)."""
-    return text.lower().count(char.lower())
-
-
 def reward_accuracy(
     completions: List[List[Dict[str, str]]],
     text_used: List[str],
@@ -195,22 +168,28 @@ def reward_accuracy(
     """
     GRPO reward for letter-counting tasks.
 
-    Score components (max 1.00):
-      0.40  correct <answer=N> tag, not early
-      0.20  correct <answer=N> tag, early (< char 9)
-      0.10  wrong <answer=N> tag, not early
-      0.01  wrong <answer=N> tag, early
-      0.00  no / multiple / malformed tag
+    Gated jackpot design: a truly correct final answer is only worth the full
+    0.50 if the scratchpad counts actually sum to that answer. This prevents
+    cheating by spamming word=0 pairs and guessing <answer=N>.
 
-      0.40  scratchpad: 0.40/n per input token found in order with correct count
-      0.10  addition: sum of all scratchpad N values == tag N (all tokens present)
-      0.10  completeness: exactly n_tokens word=N pairs in scratchpad
+    Score components (max 1.00):
+      0.05  format: exactly one <answer=N> tag, not early
+      0.01  early tag (starts before char index 8)  [immediate return]
+      0.00  no / multiple / malformed tag            [immediate return]
+
+      0.05  completeness: exactly n_tokens word=N pairs AND all input tokens
+            found in order
+      0.30  scratchpad: 0.30/n per input token found in order with correct count
+      0.10  addition: sum of all scratchpad counts == answer_val (all present)
+
+      0.50  jackpot: answer_val == expected_total AND addition held
+      0.02  lucky guess: answer_val == expected_total but addition did not hold
 
     Overall reward capped at 1.0.
     """
     tag_pattern = re.compile(r"<answer=(\d+)>")
-    # Generic pattern to count ALL word=N pairs (for completeness check)
-    any_word_n_pattern = re.compile(r"\b\w+\s*=\s*\d+\b")
+    # Generic pattern to count ALL word=N pairs in the scratchpad
+    any_word_n_pattern = re.compile(r"[A-Za-z0-9'-]+\s*=\s*\d+")
 
     rewards: List[float] = []
 
@@ -227,40 +206,42 @@ def reward_accuracy(
             rewards.append(0.0)
             continue
 
-        # ── 1. Answer-tag base score (max 0.40) ───────────────────────────
+        # ── 1. Tag format check ──────────────────────────────────────────
         matches = list(tag_pattern.finditer(text))
-        base_reward = 0.0
-        answer_val: int | None = None
+        if len(matches) != 1:
+            # no / multiple / malformed tag
+            rewards.append(0.0)
+            continue
 
-        if len(matches) == 1:
-            answer_val = int(matches[0].group(1))
-            is_early = matches[0].start() < 8
+        answer_val = int(matches[0].group(1))
 
-            if answer_val == expected_total:
-                base_reward = 0.20 if is_early else 0.40
-            else:
-                base_reward = 0.01 if is_early else 0.10
+        if matches[0].start() < 8:
+            # early tag — immediate low score
+            rewards.append(0.01)
+            continue
 
-        # ── 2. Scratchpad per-token scoring (max 0.40) ───────────────────
+        format_score = 0.05
+
+        # ── 2. Scratchpad work ───────────────────────────────────────────
         input_tokens = tu.split()
         n_tokens = len(input_tokens)
+
+        scratchpad_text = tag_pattern.sub("", text)
+
+        # Count ALL word=N pairs for the completeness check
+        total_word_n_pairs = len(any_word_n_pattern.findall(scratchpad_text))
 
         scratchpad_score = 0.0
         scratchpad_counts: list[int] = []
 
-        if n_tokens > 0 and base_reward > 0.0:
-            scratchpad_text = tag_pattern.sub("", text)
-
-            # Count ALL word=N pairs for completeness check
-            total_word_n_pairs = len(any_word_n_pattern.findall(scratchpad_text))
-
+        if n_tokens > 0:
             prev_end = 0
-            per_token = 0.40 / n_tokens
+            per_token = 0.30 / n_tokens
 
             for token in input_tokens:
                 clean_token = token.strip(".,;:!?'\"()[]{}")
                 token_re = re.compile(
-                    r"\b" + re.escape(clean_token) + r"\s*=\s*(\d+)\b",
+                    r"\b" + re.escape(clean_token) + r"\s*=\s*(\d+)",
                     re.IGNORECASE,
                 )
                 m = token_re.search(scratchpad_text, prev_end)
@@ -271,30 +252,43 @@ def reward_accuracy(
                 scratchpad_counts.append(counted_val)
                 prev_end = m.end()
 
-                if counted_val == count_char(token, lu):
+                if counted_val == count_char(clean_token, lu):
                     scratchpad_score += per_token
 
-            scratchpad_score = min(scratchpad_score, 0.40)
+            scratchpad_score = min(scratchpad_score, 0.30)
 
-            # ── 3. Addition bonus (max 0.10) ─────────────────────────────
-            addition_score = 0.0
-            if (
-                answer_val is not None
-                and len(scratchpad_counts) == n_tokens
-            ):
-                if sum(scratchpad_counts) == answer_val:
-                    addition_score = 0.10
+        # ── 3. Completeness bonus (max 0.05) ─────────────────────────────
+        # Only if every input token was found in order AND no extra pairs.
+        completeness_score = 0.05 if (
+            len(scratchpad_counts) == n_tokens
+            and total_word_n_pairs == n_tokens
+        ) else 0.0
 
-            # ── 4. Completeness bonus (max 0.10) ─────────────────────────
-            # Penalizes outputs where word=N pairs ≠ n_tokens
-            completeness_score = 0.10 if total_word_n_pairs == n_tokens else 0.0
+        # ── 4. Addition bonus (max 0.10) ─────────────────────────────────
+        # Scratchpad counts must be complete AND sum to the claimed answer.
+        addition_score = 0.10 if (
+            completeness_score > 0
+            and sum(scratchpad_counts) == answer_val
+        ) else 0.0
 
-        else:
-            addition_score = 0.0
-            completeness_score = 0.0
+        # ── 5. Gated final-answer jackpot (max 0.50) ─────────────────────
+        accuracy_score = 0.0
+        if answer_val == expected_total:
+            if addition_score > 0:
+                # genuine: the scratchpad actually sums to the right answer
+                accuracy_score = 0.50
+            else:
+                # lucky guess where scratchpad does not sum to answer_val
+                accuracy_score = 0.02
 
-        # ── 5. Combine ───────────────────────────────────────────────────
-        total = base_reward + scratchpad_score + addition_score + completeness_score
+        # ── 6. Combine ───────────────────────────────────────────────────
+        total = (
+            format_score
+            + completeness_score
+            + scratchpad_score
+            + addition_score
+            + accuracy_score
+        )
         rewards.append(min(total, 1.0))
 
     return rewards
