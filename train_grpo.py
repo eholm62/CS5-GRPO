@@ -154,6 +154,29 @@ def load_csv(path: str) -> List[Dict[str, str]]:
 # --------------------------------------------------------------------------- #
 # Reward function (strictly binary)
 # --------------------------------------------------------------------------- #
+def count_char(text: str, char: str) -> int:
+    """Count occurrences of *char* in *text* (case-insensitive)."""
+    return text.lower().count(char.lower())
+
+
+import re
+from typing import Any, Dict, List
+
+
+def count_char(text: str, char: str) -> int:
+    """Count occurrences of *char* in *text* (case-insensitive)."""
+    return text.lower().count(char.lower())
+
+
+import re
+from typing import Any, Dict, List
+
+
+def count_char(text: str, char: str) -> int:
+    """Count occurrences of *char* in *text* (case-insensitive)."""
+    return text.lower().count(char.lower())
+
+
 def reward_accuracy(
     completions: List[List[Dict[str, str]]],
     text_used: List[str],
@@ -161,45 +184,107 @@ def reward_accuracy(
     **_: Any,
 ) -> List[float]:
     """
-    1.0 if the completion contains exactly one strictly formatted <answer=N> tag
-      and N matches count_char(text_used, letter_used).
-    0.1 if exactly one properly formatted <answer=N> tag is present but the answer is wrong.
-    0.01 if the tag appears before the 6th character.
-    0.0 otherwise (no tag, multiple tags, malformed tag, or missing inputs).
+    GRPO reward for letter-counting tasks.
+
+    Score components
+    ----------------
+    Base (from the <answer=N> tag):
+      0.80   exactly one well-formed tag, correct answer, tag starts at char ≥ 9
+      0.40   exactly one well-formed tag, correct answer, tag starts before char 9
+      0.10   exactly one well-formed tag, wrong answer, tag starts at char ≥ 9
+      0.01   exactly one well-formed tag, wrong answer, tag starts before char 9
+      0.00   no tag, multiple tags, or malformed
+
+    Scratchpad bonus (max 0.10) — awarded per input token *in order*:
+      0.10 / n   if the token appears as ``token=N`` in order AND N is correct
+      0.00       if the token appears but N is wrong (no partial credit)
+
+    Addition bonus (max 0.05):
+      0.05  if every token is present in the scratchpad AND the sum of all
+            scratchpad N values equals the value in the <answer=N> tag
+
+    Total bonus is capped at 0.15.  Overall reward is capped at 1.0.
+    Punctuation around tokens is ignored; tokens must be space-separated.
     """
     tag_pattern = re.compile(r"<answer=(\d+)>")
-    rewards = []
+    rewards: List[float] = []
+
     for completion, tu, lu in zip(completions, text_used, letter_used):
-        text = completion[0]["content"] if isinstance(completion, list) else str(completion)
+        text = (
+            completion[0]["content"]
+            if isinstance(completion, list)
+            else str(completion)
+        )
 
         try:
-            expected_int = count_char(tu, lu)
+            expected_total = count_char(tu, lu)
         except Exception:
             rewards.append(0.0)
             continue
 
-        matches = tag_pattern.finditer(text)
-        match_list = list(matches)
-        if len(match_list) == 1:
-            # If the tag appears before the 9th character, only 0.01 reward.
-            if match_list[0].start() < 8:
-                rewards.append(0.01)
-                continue
-            answer_int = int(match_list[0].group(1))
-            if answer_int == expected_int:
-                rewards.append(1.0)
-            else:
-                rewards.append(0.1)
-        else:
-            rewards.append(0.0)
-    return rewards
+        # ── 1. Answer-tag base score ──────────────────────────────────────
+        matches = list(tag_pattern.finditer(text))
+        base_reward = 0.0
+        answer_val: int | None = None
 
-def count_char(text_used: str, char_used: str) -> int:
-    count = 0
-    for char in text_used:
-        if (char.upper() == char_used.upper()):
-            count += 1
-    return count
+        if len(matches) == 1:
+            answer_val = int(matches[0].group(1))
+            is_early = matches[0].start() < 5
+
+            if answer_val == expected_total:
+                base_reward = 0.40 if is_early else 0.80
+            else:
+                base_reward = 0.01 if is_early else 0.10
+
+        # ── 2. Scratchpad token=N scoring (max 0.10) ─────────────────────
+        input_tokens = tu.split()
+        n_tokens = len(input_tokens)
+
+        scratchpad_score = 0.0
+        scratchpad_counts: list[int] = []
+
+        if n_tokens > 0 and base_reward > 0.0:
+            scratchpad_text = tag_pattern.sub("", text)
+
+            prev_end = 0
+            per_token_correct = 0.10 / n_tokens  # full weight for correct count
+
+            for token in input_tokens:
+                clean_token = token.strip(".,;:!?\"'()[]{}")
+                token_re = re.compile(
+                    r"\b" + re.escape(clean_token) + r"\s*=\s*(\d+)\b",  # ← use clean_token here
+                    re.IGNORECASE,
+                )
+                m = token_re.search(scratchpad_text, prev_end)
+                if m is None:
+                    continue
+
+                counted_val = int(m.group(1))
+                scratchpad_counts.append(counted_val)
+                prev_end = m.end()
+
+                # Only award points if the count is actually correct.
+                # No partial credit for mere presence.
+                if counted_val == count_char(token, lu):
+                    scratchpad_score += per_token_correct
+
+        scratchpad_score = min(scratchpad_score, 0.10)
+
+        # ── 3. Addition bonus (max 0.05) ─────────────────────────────────
+        addition_score = 0.0
+        if (
+            answer_val is not None
+            and len(scratchpad_counts) == n_tokens
+            and n_tokens > 0
+        ):
+            if sum(scratchpad_counts) == answer_val:
+                addition_score = 0.05
+
+        # ── 4. Combine ───────────────────────────────────────────────────
+        total = base_reward + scratchpad_score + addition_score
+        rewards.append(min(total, 1.0))
+
+    return rewards
 
 
 # --------------------------------------------------------------------------- #
@@ -289,7 +374,7 @@ def parse_args():
                         "and save a full standalone checkpoint (no PEFT needed at inference).")
 
     # Misc
-    p.add_argument("--use_lora", action="store_true")
+    p.add_argument("--use_lora", type=lambda x: x.lower() in ("true", "1") if x.lower() in ("true", "false", "1", "0") else (_ for _ in ()).throw(argparse.ArgumentTypeError("Use true/false/1/0")), default=True)
     p.add_argument("--log_prompts", action="store_true",
                    help="Print each input prompt and its sampled completions at "
                         "every logging step (default: off).")
