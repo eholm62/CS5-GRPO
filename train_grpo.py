@@ -16,7 +16,7 @@ from typing import Any, Dict, List
 import datasets
 import torch
 from transformers import AutoModelForCausalLM, AutoTokenizer, TrainerCallback
-from trl import GRPOConfig, GRPOTrainer
+from grpo import GRPOConfig, GRPOTrainer
 
 
 # --------------------------------------------------------------------------- #

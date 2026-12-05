@@ -35,6 +35,8 @@ class GRPOConfig(TrainingArguments):
     top_p: float = 1.0
     top_k: int = 0
     epsilon: float = 0.2
+    reward_weights: Optional[list[float]] = None
+
 
 logger = logging.getLogger(__name__)
 
@@ -463,23 +465,38 @@ class GRPOTrainer(Trainer):
     # ------------------------------------------------------------------
     # Rewards and advantages
     # ------------------------------------------------------------------
-
     def _compute_rewards(self, flat_prompts, cids_list, **kwargs):
-        """Use self.processing_class (the primary tokenizer) for decoding.
-
-        Any additional columns from the dataset (e.g. target_count) are
-        forwarded as keyword arguments to each reward function.
-        """
+        """Compute weighted rewards and per-reward-function metrics matching TRL."""
         proc = self.processing_class
         completions = [proc.decode(c, skip_special_tokens=True) for c in cids_list]
         cids = [c.tolist() for c in cids_list]
+
         all_scores = [
             rf(prompts=flat_prompts, completions=completions, completion_ids=cids, **kwargs)
             for rf in self.reward_funcs
         ]
-        if len(all_scores) == 1:
-            return [float(s) for s in all_scores[0]]
-        return [float(sum(v)) for v in zip(*all_scores)]
+
+        weights = getattr(self.args, "reward_weights", None)
+        if weights is None:
+            weights = [1.0] * len(self.reward_funcs)
+
+        # Record per-function mean & std (e.g. rewards/exact_accuracy/mean) just like TRL
+        self._last_func_metrics = {}
+        for rf, scores in zip(self.reward_funcs, all_scores):
+            fn_name = getattr(rf, "__name__", "reward_fn")
+            t_scores = torch.tensor(scores, dtype=torch.float32)
+            self._last_func_metrics[f"rewards/{fn_name}/mean"] = t_scores.mean().detach()
+            self._last_func_metrics[f"rewards/{fn_name}/std"] = (
+                t_scores.std().detach() if t_scores.numel() > 1 else torch.tensor(0.0)
+            )
+
+        # Combine using reward_weights (so weight 0.0 is logged but doesn't affect advantages!)
+        combined = [
+            float(sum(w * float(s) for w, s in zip(weights, row_scores)))
+            for row_scores in zip(*all_scores)
+        ]
+        return combined
+
 
     def _group_advantages(self, rewards):
         G = int(self.args.num_generations)
@@ -491,10 +508,12 @@ class GRPOTrainer(Trainer):
         P = len(rewards) // G
         r = torch.tensor(rewards, dtype=torch.float32).view(P, G)
         mean = r.mean(1, keepdim=True)
-        std = r.std(1, keepdim=True, unbiased=False)
+        std = r.std(1, keepdim=True)  # TRL uses unbiased=True (PyTorch default) across G
         self._last_reward_std = std.mean()
-        # clamp instead of additive epsilon to match TRL
-        return ((r - mean) / std.clamp(min=1e-8)).view(-1)
+        self._last_frac_zero_std = (std.squeeze(-1) < 1e-6).float().mean()
+        # Zero out advantages cleanly when std is 0, and use + 1e-4 to match TRL
+        return ((r - mean) / (std + 1e-4)).view(-1)
+
 
     # ------------------------------------------------------------------
     # Core GRPO forward
@@ -536,8 +555,9 @@ class GRPOTrainer(Trainer):
         denom = shift_mask.sum().clamp(min=1.0)
 
         # --- Single forward pass: derive both old and current log-probs ---
+        temp = float(getattr(args, "temperature", 1.0) or 1.0)
         out = model(input_ids=input_ids, attention_mask=attn, use_cache=False)
-        logits = out.logits.float()
+        logits = out.logits.float() / temp
         cur_logps = self._token_logps(logits, input_ids)
         old_logps = cur_logps.detach()  # Same values, no gradient
 
@@ -547,20 +567,14 @@ class GRPOTrainer(Trainer):
                 ref_out = self.ref_model(
                     input_ids=input_ids, attention_mask=attn, use_cache=False
                 )
-                ref_logps = self._token_logps(ref_out.logits.float(), input_ids)
+                ref_logps = self._token_logps(ref_out.logits.float() / temp, input_ids)
         elif self._is_peft and hasattr(model, "disable_adapter"):
             with model.disable_adapter(), torch.no_grad():
                 ref_out = model(
                     input_ids=input_ids, attention_mask=attn, use_cache=False
                 )
-                ref_logps = self._token_logps(ref_out.logits.float(), input_ids)
-        else:
-            ref_logps = None
-            if float(getattr(args, "beta", 0.0) or 0.0) > 0.0:
-                logger.warning(
-                    "GRPOTrainer: ref_logps unavailable (no ref_model and no "
-                    "disable_adapter). KL penalty will be zero."
-                )
+                ref_logps = self._token_logps(ref_out.logits.float() / temp, input_ids)
+
 
         # --- Ratio and KL ---
         ratio = torch.exp(cur_logps - old_logps)
@@ -597,11 +611,14 @@ class GRPOTrainer(Trainer):
             "loss": loss.detach(),
             "reward": torch.tensor(rewards, dtype=torch.float32).mean().detach(),
             "reward_std": self._last_reward_std.detach(),
+            "frac_reward_zero_std": getattr(self, "_last_frac_zero_std", torch.tensor(0.0)).detach(),
             "kl": kl_loss.detach(),
             "entropy": entropy.detach(),
             "clip_ratio": clip_frac.detach(),
             "completion_length": comp_len.detach(),
+            **getattr(self, "_last_func_metrics", {}),
         }
+
 
         # Accumulate for log() — averaged over all steps since the last log()
         pm = self._pending_metrics
