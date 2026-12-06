@@ -196,8 +196,9 @@ def reward_accuracy(
     Overall reward capped at 1.0.
     """
     tag_pattern = re.compile(r"<answer=(\d+)>")
-    # Generic pattern to count ALL word=N pairs in the scratchpad
-    any_word_n_pattern = re.compile(r"[A-Za-z0-9'-]+\s*=\s*\d+")
+    # Generic pattern to count ALL word=N pairs in the scratchpad (allows optional trailing punctuation before =)
+    any_word_n_pattern = re.compile(r"[A-Za-z0-9'-]+[.,;:!?'\"()\[\]{}]*\s*=\s*\d+")
+
 
     rewards: List[float] = []
 
@@ -250,7 +251,7 @@ def reward_accuracy(
             for token in input_tokens:
                 clean_token = token.strip(".,;:!?'\"()[]{}")
                 token_re = re.compile(
-                    r"\b" + re.escape(clean_token) + r"\s*=\s*(\d+)",
+                    r"\b" + re.escape(clean_token) + r"[.,;:!?'\"()\[\]{}]*\s*=\s*(\d+)",
                     re.IGNORECASE,
                 )
                 m = token_re.search(scratchpad_text, prev_end)
@@ -298,6 +299,7 @@ def reward_accuracy(
             + addition_score
             + accuracy_score
         )
+
         rewards.append(min(total, 1.0))
 
     return rewards

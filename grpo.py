@@ -33,7 +33,7 @@ class GRPOConfig(TrainingArguments):
     beta: float = 0.0
     temperature: float = 1.0
     top_p: float = 1.0
-    top_k: int = 0
+    top_k: Optional[int] = None
     epsilon: float = 0.2
     reward_weights: Optional[list[float]] = None
 
@@ -278,14 +278,29 @@ class GRPOTrainer(Trainer):
         G = int(self.args.num_generations)
         temperature = float(getattr(self.args, "temperature", 1.0) or 1.0)
         top_p = float(getattr(self.args, "top_p", 1.0) or 1.0)
-        top_k = int(getattr(self.args, "top_k", 0) or 0)
         do_sample = temperature > 0.0
 
-        # [Change 1] Collect ALL valid EOS token IDs (e.g. <|im_end|> and <|endoftext|>)
+        # Inherit model's default top_k (e.g. 20 for Qwen2.5) if args.top_k is None or <= 0
+        raw_top_k = getattr(self.args, "top_k", None)
+        if raw_top_k is None or int(raw_top_k) <= 0:
+            model_top_k = getattr(
+                getattr(model, "generation_config", None), "top_k", None
+            )
+            top_k = (
+                int(model_top_k)
+                if (model_top_k is not None and int(model_top_k) > 0)
+                else 50
+            )
+        else:
+            top_k = int(raw_top_k)
+
+        # Collect ALL valid EOS token IDs (e.g. <|im_end|> and <|endoftext|>)
         eos_ids_set = set()
         for src in (
             getattr(tok, "eos_token_id", None),
-            getattr(getattr(model, "generation_config", None), "eos_token_id", None),
+            getattr(
+                getattr(model, "generation_config", None), "eos_token_id", None
+            ),
             getattr(getattr(model, "config", None), "eos_token_id", None),
         ):
             if isinstance(src, (list, tuple, set)):
@@ -318,7 +333,9 @@ class GRPOTrainer(Trainer):
             if pad_len > 0:
                 ids = torch.cat(
                     [
-                        torch.full((pad_len,), self._pad_token_id, dtype=ids.dtype),
+                        torch.full(
+                            (pad_len,), self._pad_token_id, dtype=ids.dtype
+                        ),
                         ids,
                     ],
                     dim=0,
@@ -333,14 +350,14 @@ class GRPOTrainer(Trainer):
             padded_ids.append(ids)
             padded_am.append(am)
 
-        base_ids = torch.stack(padded_ids, dim=0)     # [P, L_pad]
-        base_am = torch.stack(padded_am, dim=0)       # [P, L_pad]
+        base_ids = torch.stack(padded_ids, dim=0)  # [P, L_pad]
+        base_am = torch.stack(padded_am, dim=0)  # [P, L_pad]
 
         # Batch all G copies: rows in [p0 x G, p1 x G, ...] order.
         input_ids = base_ids.repeat_interleave(G, dim=0).to(model.device)
         attention_mask = base_am.repeat_interleave(G, dim=0).to(model.device)
 
-        # [Change 2] Pass eos_ids_list into GenerationConfig
+        # Pass eos_ids_list and top_k into GenerationConfig
         generation_config = GenerationConfig(
             max_new_tokens=self._max_completion_length(),
             do_sample=do_sample,
@@ -377,9 +394,11 @@ class GRPOTrainer(Trainer):
                 pids_list.append(encs[i]["input_ids"][0].cpu())
 
                 completion = out[row, L_pad:]
-                # [Change 3] Trim at the first occurrence of ANY valid EOS token ID
+                # Trim at the first occurrence of ANY valid EOS token ID
                 if eos_tensor is not None:
-                    eos_positions = torch.isin(completion, eos_tensor).nonzero(as_tuple=True)[0]
+                    eos_positions = torch.isin(completion, eos_tensor).nonzero(
+                        as_tuple=True
+                    )[0]
                     if len(eos_positions) > 0:
                         completion = completion[: eos_positions[0].item() + 1]
                 cids_list.append(completion.cpu())
@@ -428,20 +447,34 @@ class GRPOTrainer(Trainer):
     # ------------------------------------------------------------------
 
     @staticmethod
-    def _token_logps(logits, input_ids):
-        """log-prob of input_ids[1:] given logits[:-1]. Shape: [B, L-1]."""
-        shift_logits = logits[:, :-1, :].contiguous()
-        shift_labels = input_ids[:, 1:].contiguous()
-        log_probs = F.log_softmax(shift_logits, dim=-1)
-        return torch.gather(log_probs, -1, shift_labels.unsqueeze(-1)).squeeze(-1)
+    def _token_logps(logits, input_ids, temperature: float = 1.0):
+        """Memory-efficient log-prob of input_ids[1:] given logits[:-1] / temperature.
+        Avoids materializing multiple full [B, L-1, V] fp32 tensors simultaneously.
+        Shape: [B, L-1].
+        """
+        shift_logits = logits[:, :-1, :]  # view, no copy yet
+        shift_labels = input_ids[:, 1:]
+        # Compute per-row to keep peak [L-1, V] fp32 memory tiny (~100 MB instead of ~2.6 GB)
+        row_logps = []
+        for i in range(shift_logits.shape[0]):
+            scaled = shift_logits[i].float() / temperature
+            lse = torch.logsumexp(scaled, dim=-1)  # [L-1]
+            target_logits = scaled.gather(-1, shift_labels[i].unsqueeze(-1)).squeeze(-1)  # [L-1]
+            row_logps.append(target_logits - lse)
+        return torch.stack(row_logps, dim=0)
 
     @staticmethod
-    def _token_entropy(logits):
-        """Entropy of the distribution at each position. Shape: [B, L-1]."""
-        shift_logits = logits[:, :-1, :].contiguous()
-        probs = F.softmax(shift_logits, dim=-1)
-        log_probs = F.log_softmax(shift_logits, dim=-1)
-        return -(probs * log_probs).sum(-1)
+    @torch.no_grad()
+    def _token_entropy(logits, temperature: float = 1.0):
+        """Memory-efficient token entropy computed row-by-row. Shape: [B, L-1]."""
+        shift_logits = logits[:, :-1, :]
+        row_ent = []
+        for i in range(shift_logits.shape[0]):
+            scaled = shift_logits[i].float() / temperature
+            log_probs = F.log_softmax(scaled, dim=-1)
+            ent = -(log_probs.exp() * log_probs).sum(-1)
+            row_ent.append(ent)
+        return torch.stack(row_ent, dim=0)
 
     # ------------------------------------------------------------------
     # Rewards and advantages
@@ -501,18 +534,9 @@ class GRPOTrainer(Trainer):
     # ------------------------------------------------------------------
 
     def _grpo_forward(self, model, prompts, **extra_kwargs):
-        """
-        Key design points:
-        - Single forward pass for old AND current log-probs. For
-        single-step on-policy GRPO, old_policy == current_policy,
-        so old_logps = cur_logps.detach() and ratio = 1 exactly.
-        This avoids any dropout/ordering mismatch between two
-        separate forward passes and saves one pass.
-        - [Fix E] k3 KL estimator: exp(ref - cur) - (ref - cur) - 1,
-        matching TRL's GRPOTrainer (GRPO paper, Eq. 6).
-        """
         args = self.args
         G = int(getattr(args, "num_generations", 1))
+        temp = float(getattr(args, "temperature", 1.0) or 1.0)
         device = model.device
 
         # --- Sample completions ---
@@ -528,19 +552,18 @@ class GRPOTrainer(Trainer):
             for key, vals in extra_kwargs.items()
         }
 
-        # Mask for completion-token log-probs (shifted by 1 for alignment):
-        # cur_logps[t] = log P(input_ids[t+1] | input_ids[:t+1])
-        # shift_mask[t] = cmask[t+1] => 1 when the token BEING PREDICTED
-        # is a completion token.
+        # Mask for completion-token log-probs (shifted by 1 for alignment)
         shift_mask = cmask[:, 1:].float()
         denom = shift_mask.sum().clamp(min=1.0)
 
-        # --- Single forward pass: derive both old and current log-probs ---
-        temp = float(getattr(args, "temperature", 1.0) or 1.0)
+        # --- Single forward pass: derive old/current log-probs AND raw entropy ---
         out = model(input_ids=input_ids, attention_mask=attn, use_cache=False)
-        logits = out.logits.float() / temp
-        cur_logps = self._token_logps(logits, input_ids)
+        cur_logps = self._token_logps(out.logits, input_ids, temperature=temp)
         old_logps = cur_logps.detach()  # Same values, no gradient
+        entropy = (
+            self._token_entropy(out.logits, temperature=1.0) * shift_mask
+        ).sum() / denom
+        del out  # Free [B, L, V] policy logits BEFORE running reference pass!
 
         # --- Reference log-probs ---
         if self.ref_model is not None:
@@ -548,20 +571,33 @@ class GRPOTrainer(Trainer):
                 ref_out = self.ref_model(
                     input_ids=input_ids, attention_mask=attn, use_cache=False
                 )
-                ref_logps = self._token_logps(ref_out.logits.float() / temp, input_ids)
+                ref_logps = self._token_logps(
+                    ref_out.logits, input_ids, temperature=temp
+                )
+                del ref_out
         elif self._is_peft and hasattr(model, "disable_adapter"):
             with model.disable_adapter(), torch.no_grad():
                 ref_out = model(
                     input_ids=input_ids, attention_mask=attn, use_cache=False
                 )
-                ref_logps = self._token_logps(ref_out.logits.float() / temp, input_ids)
-
+                ref_logps = self._token_logps(
+                    ref_out.logits, input_ids, temperature=temp
+                )
+                del ref_out
+        else:
+            ref_logps = None
+            if float(getattr(args, "beta", 0.0) or 0.0) > 0.0:
+                logger.warning(
+                    "GRPOTrainer: ref_logps unavailable (no ref_model and no "
+                    "disable_adapter). KL penalty will be zero."
+                )
 
         # --- Ratio and KL ---
         ratio = torch.exp(cur_logps - old_logps)
-        # [Fix E] k3 KL estimator, matching TRL's GRPOTrainer
         if ref_logps is not None:
-            kl_tok = torch.exp(ref_logps - cur_logps) - (ref_logps - cur_logps) - 1.0
+            kl_tok = (
+                torch.exp(ref_logps - cur_logps) - (ref_logps - cur_logps) - 1.0
+            )
         else:
             kl_tok = torch.zeros_like(cur_logps)
 
@@ -570,7 +606,7 @@ class GRPOTrainer(Trainer):
         adv = self._group_advantages(rewards).to(device)
         adv_tok = adv.unsqueeze(1)  # [B, 1] broadcast over tokens
 
-        # --- PPO surrogate loss ---
+        # --- PPO surrogate loss (normalized by total completion tokens `denom`) ---
         eps = float(_first_attr(args, ("epsilon", "epsilon_low"), 0.2) or 0.2)
         surr1 = ratio * adv_tok
         surr2 = torch.clamp(ratio, 1.0 - eps, 1.0 + eps) * adv_tok
@@ -584,22 +620,24 @@ class GRPOTrainer(Trainer):
         loss = pg_loss + beta * kl_loss
 
         # --- Metrics (flat dict of detached tensors) ---
-        clip_frac = ((ratio - 1.0).abs() > eps).float().mul(shift_mask).sum() / denom
-        entropy = (self._token_entropy(logits.detach()) * shift_mask).sum() / denom
+        clip_frac = (
+            ((ratio - 1.0).abs() > eps).float().mul(shift_mask).sum() / denom
+        )
         comp_len = cmask.sum(1).float().mean()
 
         metrics = {
             "loss": loss.detach(),
             "reward": torch.tensor(rewards, dtype=torch.float32).mean().detach(),
             "reward_std": self._last_reward_std.detach(),
-            "frac_reward_zero_std": getattr(self, "_last_frac_zero_std", torch.tensor(0.0)).detach(),
+            "frac_reward_zero_std": getattr(
+                self, "_last_frac_zero_std", torch.tensor(0.0)
+            ).detach(),
             "kl": kl_loss.detach(),
             "entropy": entropy.detach(),
             "clip_ratio": clip_frac.detach(),
             "completion_length": comp_len.detach(),
             **getattr(self, "_last_func_metrics", {}),
         }
-
 
         # Accumulate for log() — averaged over all steps since the last log()
         pm = self._pending_metrics
