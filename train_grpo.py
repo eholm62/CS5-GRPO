@@ -300,6 +300,11 @@ def reward_accuracy(
             + accuracy_score
         )
 
+        # ── 7. Tail penalty: anything substantial after <answer=N> ──────
+        tail = text[matches[0].end():].strip()
+        if len(tail) > 3:  # allows a trailing "." or similar
+            total = max(total - 0.20, 0.0)
+
         rewards.append(min(total, 1.0))
 
     return rewards
@@ -424,7 +429,8 @@ def main():
     # Add extra instruction to each prompt
     system_instruction = "Count how many times the target letter appears (case-insensitive) by checking each word one by one, writing the count for each word, and then summing them inside <answer=N>. Do not write code. Example: Count 'a' in 'banana cat dog'. banana=3, cat=1, dog=0. <answer=4>\n"
     for row in rows:
-        row["prompt"] = system_instruction + row["prompt"]
+        row["prompt"] = system_instruction + row["prompt"] + "\nWord counts: "
+
         
     print(f"Loaded {len(rows)} rows from {args.csv}")
     dataset = datasets.Dataset.from_list(rows)

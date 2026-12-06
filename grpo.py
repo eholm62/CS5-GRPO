@@ -33,7 +33,7 @@ class GRPOConfig(TrainingArguments):
     beta: float = 0.0
     temperature: float = 1.0
     top_p: float = 1.0
-    top_k: Optional[int] = None
+    top_k: Optional[int] = 20
     epsilon: float = 0.2
     reward_weights: Optional[list[float]] = None
 
