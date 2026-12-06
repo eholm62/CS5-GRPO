@@ -13,10 +13,10 @@ Because the `GRPOTrainer` from `grpo.py` closely matches the interface for the `
   - Install the necessary dependencies as shown below in Dependencies.
   - Train a model on `letter_counting_dataset.csv` with `.venv/bin/python3 train_grpo.py --csv letter_counting_dataset.csv`
     - Depending on your hardware and whether you want to run on CPU or GPU or a combination, you may need to adjust 
-    certain environment variables, such as CUDA_VISIBLE_DEVICES for example. You also need to install the correct version of torch for your hardware.
+    certain environment variables, such as CUDA_VISIBLE_DEVICES=0 for example. You also need to install the correct version of torch for your hardware.
     - Any reward logs, weights, or other training data are by default set to be ignored by git
-  - After running train_grpo.py, you can display a plot of the logged reward over time with 
-  `.venv/bin/python3 show_reward_plot.py reward_log.jsonl`
+  - After running train_grpo.py, you can display a plot of the logged reward or accuracy over time with 
+  `.venv/bin/python3 show_plot.py --log_file reward_log.jsonl --statistic [reward|accuracy]`
   - To run any of the 3 tests for grpo.py use `.venv/bin/python3 [test file name]`
 
 
