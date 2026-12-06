@@ -1,77 +1,255 @@
 """
-Train a small model with TRL's GRPOTrainer to answer character-count questions.
+Train Qwen2.5 to count letters with GRPO, using the custom grpo.py (default) or TRL.
 
-Usage:
-    CUDA_VISIBLE_DEVICES=0 python train_grpo.py --csv letter_counting_dataset.csv
-    CUDA_VISIBLE_DEVICES=0 python train_grpo.py --csv data.csv --max_steps 2000 --temperature 1.2
+Overnight run (~8 h on an RX 7800 XT with the defaults below):
+    python train_grpo.py --csv letter_counting_dataset.csv --log_prompts
+Quick smoke test:
+    python train_grpo.py --csv letter_counting_dataset.csv --max_steps 100 --log_prompts
+Same run on TRL instead (for A/B comparisons):
+    python train_grpo.py --csv letter_counting_dataset.csv --trainer trl
 """
+import os
+
+# Reduce VRAM fragmentation on long runs (read by both CUDA and ROCm builds).
+os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True")
+os.environ.setdefault("PYTORCH_HIP_ALLOC_CONF", "expandable_segments:True")
 
 import argparse
 import csv
+import dataclasses
 import json
-import os
+import random
 import re
-from typing import Any, Dict, List
+import traceback
+from typing import Any, Dict, List, Tuple
 
 import datasets
 import torch
 from transformers import AutoModelForCausalLM, AutoTokenizer, TrainerCallback
-from grpo import GRPOConfig, GRPOTrainer
 
 
 # --------------------------------------------------------------------------- #
-# Reward logging callback
+# Prompt format (module level so eval scripts import exactly the same prompt)
 # --------------------------------------------------------------------------- #
+SYSTEM_INSTRUCTION = (
+    "Count how many times the target letter appears (case-insensitive) by checking "
+    "each word one by one, writing the count for each word, and then summing them "
+    "inside <answer=N>. Do not write code. Example: Count 'a' in 'banana cat dog'. "
+    "banana=3, cat=1, dog=0. <answer=4>\n"
+)
+# No trailing space: Qwen's tokenizer attaches the space to the NEXT word (" heard"),
+# so a prompt ending in a space forces unusual space-less first tokens.
+PROMPT_SUFFIX = "\nWord counts:"
+
+
+def format_prompt(raw_prompt: str) -> str:
+    return SYSTEM_INSTRUCTION + raw_prompt + PROMPT_SUFFIX
+
+
+# --------------------------------------------------------------------------- #
+# Reward
+# --------------------------------------------------------------------------- #
+PUNCT = ".,;:!?'\"()[]{}"
+_PUNCT_CLASS = r"[.,;:!?'\"()\[\]{}]*"
+TAG_RE = re.compile(r"<answer=(\d+)>")
+ANY_PAIR_RE = re.compile(r"[\w'-]+" + _PUNCT_CLASS + r"\s*=\s*\d+")
+
+
+def count_char(text: str, char: str) -> int:
+    """Case-insensitive count of *char* in *text*."""
+    return text.lower().count(char.lower())
+
+
+def completion_text(completion) -> str:
+    if isinstance(completion, list):
+        return "".join(m.get("content", "") if isinstance(m, dict) else str(m)
+                       for m in completion)
+    return str(completion)
+
+
+def expected_words(text_used: str) -> List[str]:
+    """Words the scratchpad must list: edge punctuation stripped, punctuation-only tokens skipped."""
+    words = []
+    for tok in text_used.split():
+        w = tok.strip(PUNCT)
+        if any(ch.isalnum() for ch in w):
+            words.append(w)
+    return words
+
+
+def score_completion(text: str, text_used: str, letter: str) -> Tuple[float, Dict[str, Any]]:
+    """
+    Gated-jackpot reward (max 1.00):
+      0.00  no / multiple <answer=N> tags          [return]
+      0.01  tag before any word=N work             [return]
+      0.05  format: one tag, after scratchpad work
+      0.05  completeness: every word listed in order, no extra word=N pairs
+      0.30  scratchpad: 0.30/n per word with the correct count
+      0.10  addition: complete AND sum(word counts) == answer
+      0.50  jackpot: answer correct AND addition holds
+      0.02  lucky guess: answer correct without addition
+     -0.20  tail penalty: more than 3 characters after the tag
+    "exact" = answer correct AND addition holds (independent of the tail penalty).
+    """
+    info: Dict[str, Any] = {"exact": 0.0, "answer": None, "expected": None}
+    try:
+        expected = count_char(text_used, letter)
+    except Exception:
+        return 0.0, info
+    info["expected"] = expected
+
+    matches = list(TAG_RE.finditer(text))
+    if len(matches) != 1:
+        return 0.0, info
+    tag = matches[0]
+    answer = int(tag.group(1))
+    info["answer"] = answer
+
+    first_eq = text.find("=")
+    if first_eq == -1 or tag.start() <= first_eq:
+        return 0.01, info
+
+    format_score = 0.05
+    words = expected_words(text_used)
+    n = len(words)
+    scratch = TAG_RE.sub("", text)
+    total_pairs = len(ANY_PAIR_RE.findall(scratch))
+
+    counts: List[int] = []
+    scratch_score = 0.0
+    if n:
+        per = 0.30 / n
+        pos = 0
+        for w in words:
+            # (?<![\w-]): not inside a longer word (also blocks "machine-independent" for "independent")
+            m = re.compile(r"(?<![\w-])" + re.escape(w) + _PUNCT_CLASS + r"\s*=\s*(\d+)",
+                           re.IGNORECASE).search(scratch, pos)
+            if m is None:
+                continue
+            val = int(m.group(1))
+            counts.append(val)
+            pos = m.end()
+            if val == count_char(w, letter):
+                scratch_score += per
+        scratch_score = min(scratch_score, 0.30)
+
+    complete = n > 0 and len(counts) == n and total_pairs == n
+    adds_up = complete and sum(counts) == answer
+    completeness = 0.05 if complete else 0.0
+    addition = 0.10 if adds_up else 0.0
+    accuracy = 0.0
+    if answer == expected:
+        accuracy = 0.50 if adds_up else 0.02
+
+    total = format_score + completeness + scratch_score + addition + accuracy
+    if len(text[tag.end():].strip()) > 3:
+        total = max(total - 0.20, 0.0)
+
+    info["exact"] = 1.0 if (answer == expected and adds_up) else 0.0
+    return min(total, 1.0), info
+
+
+def reward_accuracy(completions, text_used, letter_used, **_: Any) -> List[float]:
+    return [score_completion(completion_text(c), tu, lu)[0]
+            for c, tu, lu in zip(completions, text_used, letter_used)]
+
+
+def exact_accuracy(completions, text_used, letter_used, **_: Any) -> List[float]:
+    """Logging-only metric (reward weight 0): 1.0 if answer correct and the scratchpad adds up."""
+    return [score_completion(completion_text(c), tu, lu)[1]["exact"]
+            for c, tu, lu in zip(completions, text_used, letter_used)]
+
+
+# --------------------------------------------------------------------------- #
+# Logging
+# --------------------------------------------------------------------------- #
+def _num(v):
+    try:
+        return float(v)
+    except (TypeError, ValueError):
+        return v
+
+
+def _first(logs, *keys):
+    for k in keys:
+        if k in logs and logs[k] is not None:
+            return _num(logs[k])
+    return None
+
+
 class RewardLoggerCallback(TrainerCallback):
-    """Appends a JSON line per logging step for later plotting."""
+    """One JSON line per logging step (10-step averages) for plotting curves."""
 
     def __init__(self, log_path: str):
-        self.log_path = log_path
         self._fh = open(log_path, "w", encoding="utf-8")
 
     def on_log(self, args, state, control, logs=None, **kwargs):
-        if logs is None:
+        if not logs or "reward" not in logs:
             return
         entry = {
             "step": state.global_step,
             "epoch": round(state.epoch, 4) if state.epoch is not None else None,
-            "reward": logs.get("reward"),
-            "exact_accuracy": logs.get("rewards/exact_accuracy/mean"),  # <--- Logged to reward_log.jsonl!
-            "loss": logs.get("loss"),
-            "learning_rate": logs.get("learning_rate"),
-            "kl": logs.get("kl"),
-            "clip_ratio": logs.get("clip_ratio"),
-            "entropy": logs.get("entropy"),
+            "reward": _first(logs, "reward"),
+            "reward_std": _first(logs, "reward_std"),
+            "exact_accuracy": _first(logs, "rewards/exact_accuracy/mean"),
+            "loss": _first(logs, "loss"),
+            "grad_norm": _first(logs, "grad_norm"),
+            "learning_rate": _first(logs, "learning_rate"),
+            "kl": _first(logs, "kl"),
+            "entropy": _first(logs, "entropy"),
+            "frac_reward_zero_std": _first(logs, "frac_reward_zero_std"),
+            "mean_length": _first(logs, "completions/mean_length", "completion_length"),
+            "clipped_ratio": _first(logs, "completions/clipped_ratio"),
         }
-        if entry["reward"] is not None:
-            self._fh.write(json.dumps(entry) + "\n")
-            self._fh.flush()
+        self._fh.write(json.dumps(entry) + "\n")
+        self._fh.flush()
 
     def on_train_end(self, args, state, control, **kwargs):
         self._fh.close()
 
 
-# --------------------------------------------------------------------------- #
-# Optional prompt/completion observation
-# --------------------------------------------------------------------------- #
+class SampleLogger(TrainerCallback):
+    """One JSON line per completion, for per-prompt analysis and scatter plots."""
+
+    def __init__(self, path: str):
+        self._fh = open(path, "w", encoding="utf-8")
+        self.step = 0
+
+    def on_step_begin(self, args, state, control, **kwargs):
+        self.step = state.global_step + 1
+
+    def log_batch(self, text_used, letter_used, texts, rewards, infos):
+        for i, (tu, lu, t, r, info) in enumerate(zip(text_used, letter_used, texts, rewards, infos)):
+            self._fh.write(json.dumps({
+                "step": self.step, "idx": i, "text_used": tu, "letter_used": lu,
+                "expected": info.get("expected"), "answer": info.get("answer"),
+                "n_words": len(expected_words(tu)), "reward": round(float(r), 4),
+                "exact": info.get("exact", 0.0), "completion": t,
+            }) + "\n")
+        self._fh.flush()
+
+    def on_train_end(self, args, state, control, **kwargs):
+        self._fh.close()
+
+
 class ObservationBuffer:
-    """Holds the most recent (prompts, completions, rewards, exact_matches) batch so a
-    TrainerCallback can print it at logging time."""
+    """Most recent batch, printed by PromptCompletionLoggerCallback at log time."""
+
     def __init__(self):
         self._batch = None
-    def record(self, prompts, completions, rewards, exact_matches=None):
-        self._batch = (prompts, completions, rewards, exact_matches)
+
+    def record(self, prompts, completions, rewards, exact):
+        self._batch = (prompts, completions, rewards, exact)
+
     def take(self):
-        batch = self._batch
-        self._batch = None
-        return batch
+        b, self._batch = self._batch, None
+        return b
 
 
 class PromptCompletionLoggerCallback(TrainerCallback):
-    """Prints the input prompts and all sampled completions at each logging step."""
-    def __init__(self, buffer: "ObservationBuffer", num_generations: int):
+    def __init__(self, buffer: ObservationBuffer, num_generations: int):
         self.buffer = buffer
-        self.num_generations = num_generations
+        self.g = num_generations
 
     def on_log(self, args, state, control, logs=None, **kwargs):
         if not logs or "reward" not in logs:
@@ -79,285 +257,99 @@ class PromptCompletionLoggerCallback(TrainerCallback):
         batch = self.buffer.take()
         if batch is None:
             return
-        prompts, completions, rewards, exact_matches = batch
-        self._print(state.global_step, prompts, completions, rewards, exact_matches)
-
-    @staticmethod
-    def _completion_text(completion) -> str:
-        if isinstance(completion, list):
-            parts = []
-            for msg in completion:
-                if isinstance(msg, dict):
-                    parts.append(msg.get("content", ""))
-                else:
-                    parts.append(str(msg))
-            return "".join(parts)
-        return str(completion)
-
-    def _print(self, step, prompts, completions, rewards, exact_matches=None):
-        n = len(completions)
-        g = self.num_generations
+        prompts, completions, rewards, exact = batch
         sep = "=" * 70
-        acc_str = ""
-        if exact_matches:
-            acc = sum(exact_matches) / len(exact_matches)
-            acc_str = f" | Batch Exact Acc: {acc:.1%}"
-        print(f"\n{sep}\n  OBSERVATION @ step {step}{acc_str}\n{sep}")
-        for i in range(0, n, g):
-            prompt = prompts[i] if (prompts is not None and i < len(prompts)) else "<unknown>"
-            print(f"\n  --- Prompt {i // g + 1}: {prompt}")
-            for j in range(g):
+        acc = sum(exact) / max(len(exact), 1)
+        print(f"\n{sep}\n  OBSERVATION @ step {state.global_step} | this group's exact acc: {acc:.1%}"
+              f" (use rewards/exact_accuracy/mean for trends)\n{sep}")
+        for i in range(0, len(completions), self.g):
+            prompt = prompts[i] if prompts is not None and i < len(prompts) else "<unknown>"
+            print(f"\n  --- Prompt {i // self.g + 1}: {prompt}")
+            for j in range(self.g):
                 idx = i + j
-                if idx >= n:
+                if idx >= len(completions):
                     break
-                text = self._completion_text(completions[idx])
-                rw = rewards[idx] if (rewards is not None and idx < len(rewards)) else "?"
-                mark = "✓" if (exact_matches and idx < len(exact_matches) and exact_matches[idx] > 0.5) else "✗"
-                print(f"      [gen {j + 1}] {mark} reward={rw} | {text}")
+                mark = "✓" if exact[idx] > 0.5 else "✗"
+                print(f"      [gen {j + 1}] {mark} reward={rewards[idx]:.3f} | "
+                      f"{completion_text(completions[idx])}")
         print(f"{sep}\n")
 
 
-def make_observing_reward(reward_fn, buffer: "ObservationBuffer"):
-    """Wrap a reward fn so the (prompt, completion, reward) batch is captured
-    for observation before delegating to the original reward fn."""
-    def wrapper(**kwargs):
-        rewards = reward_fn(**kwargs)
-        exact_matches = [1.0 if r > 0.55 else 0.0 for r in rewards]
-        buffer.record(kwargs.get("prompts"), kwargs.get("completions"), rewards, exact_matches)
+def make_reward_wrapper(sample_logger: SampleLogger, buffer: ObservationBuffer = None):
+    """Main training reward. Scores every completion once, logs it, and feeds the console observer."""
+
+    def wrapper(completions, text_used, letter_used, prompts=None, **_: Any) -> List[float]:
+        texts = [completion_text(c) for c in completions]
+        rewards, infos = [], []
+        for t, tu, lu in zip(texts, text_used, letter_used):
+            r, info = score_completion(t, tu, lu)
+            rewards.append(r)
+            infos.append(info)
+        sample_logger.log_batch(text_used, letter_used, texts, rewards, infos)
+        if buffer is not None:
+            buffer.record(prompts, completions, rewards, [i["exact"] for i in infos])
         return rewards
+
+    wrapper.__name__ = "wrapper"  # keeps the log key "rewards/wrapper/mean"
     return wrapper
 
 
-
 # --------------------------------------------------------------------------- #
-# Data loading
+# Data
 # --------------------------------------------------------------------------- #
 def load_csv(path: str) -> List[Dict[str, str]]:
     rows = []
     with open(path, newline="", encoding="utf-8-sig") as f:
-        sample = f.read(4096)
-        f.seek(0)
-        reader = csv.reader(sample)
-        first_line = next(reader, None)
-        has_header = first_line and first_line[0].strip().lower() == "prompt"
-
-        f.seek(0)
         reader = csv.reader(f)
-        if has_header:
-            next(reader, None)
-        for line in reader:
+        for n, line in enumerate(reader):
+            if n == 0 and line and line[0].strip().lower() == "prompt":
+                continue  # header
             if not line or len(line) < 3:
                 continue
             prompt, text_used, letter_used = (c.strip() for c in line[:3])
             if not prompt or not text_used or not letter_used:
                 continue
-            rows.append({
-                "prompt": prompt,
-                "text_used": text_used,
-                "letter_used": letter_used,
-            })
+            rows.append({"prompt": prompt, "text_used": text_used, "letter_used": letter_used})
     return rows
 
 
-# --------------------------------------------------------------------------- #
-# Reward function (strictly binary)
-# --------------------------------------------------------------------------- #
-def count_char(text: str, char: str) -> int:
-    """Count occurrences of *char* in *text* (case-insensitive)."""
-    return text.lower().count(char.lower())
+def write_csv(path: str, rows: List[Dict[str, str]]):
+    with open(path, "w", newline="", encoding="utf-8") as f:
+        w = csv.writer(f)
+        w.writerow(["prompt", "text_used", "letter_used"])
+        for r in rows:
+            w.writerow([r["prompt"], r["text_used"], r["letter_used"]])
 
 
-def reward_accuracy(
-    completions: List[List[Dict[str, str]]],
-    text_used: List[str],
-    letter_used: List[str],
-    **_: Any,
-) -> List[float]:
-    """
-    GRPO reward for letter-counting tasks.
-
-    Gated jackpot design: a truly correct final answer is only worth the full
-    0.50 if the scratchpad counts actually sum to that answer. This prevents
-    cheating by spamming word=0 pairs and guessing <answer=N>.
-
-    Score components (max 1.00):
-      0.05  format: exactly one <answer=N> tag, not early
-      0.01  early tag (starts before char index 8)  [immediate return]
-      0.00  no / multiple / malformed tag            [immediate return]
-
-      0.05  completeness: exactly n_tokens word=N pairs AND all input tokens
-            found in order
-      0.30  scratchpad: 0.30/n per input token found in order with correct count
-      0.10  addition: sum of all scratchpad counts == answer_val (all present)
-
-      0.50  jackpot: answer_val == expected_total AND addition held
-      0.02  lucky guess: answer_val == expected_total but addition did not hold
-
-    Overall reward capped at 1.0.
-    """
-    tag_pattern = re.compile(r"<answer=(\d+)>")
-    # Generic pattern to count ALL word=N pairs in the scratchpad (allows optional trailing punctuation before =)
-    any_word_n_pattern = re.compile(r"[A-Za-z0-9'-]+[.,;:!?'\"()\[\]{}]*\s*=\s*\d+")
-
-
-    rewards: List[float] = []
-
-    for completion, tu, lu in zip(completions, text_used, letter_used):
-        text = (
-            completion[0]["content"]
-            if isinstance(completion, list)
-            else str(completion)
-        )
-
-        try:
-            expected_total = count_char(tu, lu)
-        except Exception:
-            rewards.append(0.0)
-            continue
-
-        # ── 1. Tag format check ──────────────────────────────────────────
-        matches = list(tag_pattern.finditer(text))
-        if len(matches) != 1:
-            # no / multiple / malformed tag
-            rewards.append(0.0)
-            continue
-
-        answer_val = int(matches[0].group(1))
-
-        first_eq = text.find("=")
-        if first_eq == -1 or matches[0].start() <= first_eq:
-            rewards.append(0.01) # Tag came before any word=N scratchpad work!
-            continue
-
-
-        format_score = 0.05
-
-        # ── 2. Scratchpad work ───────────────────────────────────────────
-        input_tokens = tu.split()
-        n_tokens = len(input_tokens)
-
-        scratchpad_text = tag_pattern.sub("", text)
-
-        # Count ALL word=N pairs for the completeness check
-        total_word_n_pairs = len(any_word_n_pattern.findall(scratchpad_text))
-
-        scratchpad_score = 0.0
-        scratchpad_counts: list[int] = []
-
-        if n_tokens > 0:
-            prev_end = 0
-            per_token = 0.30 / n_tokens
-
-            for token in input_tokens:
-                clean_token = token.strip(".,;:!?'\"()[]{}")
-                token_re = re.compile(
-                    r"\b" + re.escape(clean_token) + r"[.,;:!?'\"()\[\]{}]*\s*=\s*(\d+)",
-                    re.IGNORECASE,
-                )
-                m = token_re.search(scratchpad_text, prev_end)
-                if m is None:
-                    continue
-
-                counted_val = int(m.group(1))
-                scratchpad_counts.append(counted_val)
-                prev_end = m.end()
-
-                if counted_val == count_char(clean_token, lu):
-                    scratchpad_score += per_token
-
-            scratchpad_score = min(scratchpad_score, 0.30)
-
-        # ── 3. Completeness bonus (max 0.05) ─────────────────────────────
-        # Only if every input token was found in order AND no extra pairs.
-        completeness_score = 0.05 if (
-            len(scratchpad_counts) == n_tokens
-            and total_word_n_pairs == n_tokens
-        ) else 0.0
-
-        # ── 4. Addition bonus (max 0.10) ─────────────────────────────────
-        # Scratchpad counts must be complete AND sum to the claimed answer.
-        addition_score = 0.10 if (
-            completeness_score > 0
-            and sum(scratchpad_counts) == answer_val
-        ) else 0.0
-
-        # ── 5. Gated final-answer jackpot (max 0.50) ─────────────────────
-        accuracy_score = 0.0
-        if answer_val == expected_total:
-            if addition_score > 0:
-                # genuine: the scratchpad actually sums to the right answer
-                accuracy_score = 0.50
-            else:
-                # lucky guess where scratchpad does not sum to answer_val
-                accuracy_score = 0.02
-
-        # ── 6. Combine ───────────────────────────────────────────────────
-        total = (
-            format_score
-            + completeness_score
-            + scratchpad_score
-            + addition_score
-            + accuracy_score
-        )
-
-        # ── 7. Tail penalty: anything substantial after <answer=N> ──────
-        tail = text[matches[0].end():].strip()
-        if len(tail) > 3:  # allows a trailing "." or similar
-            total = max(total - 0.20, 0.0)
-
-        rewards.append(min(total, 1.0))
-
-    return rewards
-
-def exact_accuracy(
-    completions: List[List[Dict[str, str]]],
-    text_used: List[str],
-    letter_used: List[str],
-    **kwargs: Any,
-) -> List[float]:
-    """Zero-weight logging metric: 1.0 if final answer & scratchpad addition are both valid, else 0.0."""
-    rewards = reward_accuracy(completions, text_used, letter_used, **kwargs)
-    return [1.0 if r > 0.55 else 0.0 for r in rewards]
-
+def check_rows(rows: List[Dict[str, str]]):
+    bad = [r for r in rows if len(r["letter_used"]) != 1 or not r["letter_used"].isalpha()]
+    if bad:
+        print(f"WARNING: {len(bad)} rows have letter_used that is not a single letter, "
+              f"e.g. {bad[0]['letter_used']!r}. Those rewards will be wrong.")
+    n_words = [len(expected_words(r["text_used"])) for r in rows]
+    totals = [count_char(r["text_used"], r["letter_used"]) for r in rows]
+    print(f"Rows: {len(rows)} | words/row avg {sum(n_words) / len(n_words):.1f} "
+          f"(max {max(n_words)}) | answer avg {sum(totals) / len(totals):.2f} "
+          f"(max {max(totals)}) | answer==0: {sum(t == 0 for t in totals) / len(totals):.0%}")
 
 
 # --------------------------------------------------------------------------- #
-# Final checkpoint saving
+# Saving
 # --------------------------------------------------------------------------- #
-def is_peft_model(model) -> bool:
-    return hasattr(model, "peft_config") and model.peft_config is not None
-
-
-def save_final_checkpoint(trainer, tokenizer, args, interrupted: bool = False) -> str:
-    """Save the final trained weights to <output_dir>/final/ on this machine."""
+def save_final_checkpoint(trainer, tokenizer, args, status: str) -> str:
     final_dir = os.path.join(args.output_dir, "final")
     os.makedirs(final_dir, exist_ok=True)
-
     model = trainer.model
-    tag = " (partial - training interrupted)" if interrupted else ""
-
-    if is_peft_model(model):
-        if args.save_merged:
-            print(f"Merging LoRA adapter into base model{tag}...")
-            merged = model.merge_and_unload()
-            merged.save_pretrained(final_dir, safe_serialization=True)
-            print(f"Saved MERGED full model (LoRA folded in) to {final_dir}")
-        else:
-            trainer.save_model(final_dir)
-            print(f"Saved LoRA adapter to {final_dir} "
-                  f"(use --save_merged for a full standalone model)")
+    is_peft = getattr(model, "peft_config", None) is not None
+    if is_peft and args.save_merged:
+        model.merge_and_unload().save_pretrained(final_dir, safe_serialization=True)
+        print(f"Saved MERGED model to {final_dir} ({status})")
     else:
         trainer.save_model(final_dir)
-        print(f"Saved full model weights to {final_dir}{tag}")
-
-    # Always save the tokenizer so the checkpoint is loadable on its own
+        print(f"Saved {'LoRA adapter' if is_peft else 'model'} to {final_dir} ({status})")
     tokenizer.save_pretrained(final_dir)
-
-    # Record the training arguments for reproducibility
     with open(os.path.join(final_dir, "train_args.json"), "w", encoding="utf-8") as f:
-        json.dump(vars(args), f, indent=2)
-
-    print(f"Files in {final_dir}:")
+        json.dump({**vars(args), "status": status}, f, indent=2)
     for name in sorted(os.listdir(final_dir)):
         size_mb = os.path.getsize(os.path.join(final_dir, name)) / (1024 * 1024)
         print(f"  - {name:<40s} {size_mb:10.2f} MB")
@@ -367,51 +359,51 @@ def save_final_checkpoint(trainer, tokenizer, args, interrupted: bool = False) -
 # --------------------------------------------------------------------------- #
 # Args
 # --------------------------------------------------------------------------- #
+def str2bool(x: str) -> bool:
+    if x.lower() in ("true", "1", "yes"):
+        return True
+    if x.lower() in ("false", "0", "no"):
+        return False
+    raise argparse.ArgumentTypeError("Use true/false")
+
+
 def parse_args():
     p = argparse.ArgumentParser()
-    p.add_argument("--csv", required=True, help="Path to the CSV data file.")
+    p.add_argument("--csv", required=True)
     p.add_argument("--model", default="Qwen/Qwen2.5-1.5B-Instruct")
+    p.add_argument("--trainer", choices=["custom", "trl"], default="custom",
+                   help="custom = grpo.py (default), trl = trl.GRPOTrainer")
     p.add_argument("--output_dir", default="./grpo_checkpoints")
+    p.add_argument("--log_prefix", default="", help="Prefix for reward_log.jsonl / samples_log.jsonl")
 
-    # Training duration
-    p.add_argument("--num_epochs", type=int, default=1,
-                   help="Number of full passes over the dataset (ignored if --max_steps > 0).")
-    p.add_argument("--max_steps", type=int, default=8000,
-                   help="Stop after this many optimizer steps (-1 = use --num_epochs).")
+    p.add_argument("--max_steps", type=int, default=3400,
+                   help="Optimizer steps. ~8.3 s/step with batch 8 x grad_accum 2 -> ~8 h.")
+    p.add_argument("--num_epochs", type=int, default=1, help="Used only if --max_steps -1.")
 
-    # Batch / sampling
     p.add_argument("--batch_size", type=int, default=8,
-                   help="Prompts per training step.")
-    p.add_argument("--num_generations", type=int, default=8,
-                   help="Completions sampled per prompt (GRPO group size).")
-    p.add_argument("--max_completion_length", type=int, default=96,
-                   help="Max tokens in a generated completion.")
-    p.add_argument("--temperature", type=float, default=1.1,
-                   help="Sampling temperature. Higher = more diverse generations "
-                        "(GRPO needs diversity to compute meaningful advantages). "
-                        "Try 1.0-1.3.")
-    p.add_argument("--top_p", type=float, default=0.95,
-                   help="Nucleus sampling cutoff. 0.9-1.0 typical for GRPO.")
+                   help="COMPLETIONS per micro-step (multiple of num_generations). 8 = 1 prompt.")
+    p.add_argument("--grad_accum", type=int, default=2,
+                   help="Micro-steps per optimizer step. 2 -> 2 prompts per update, same VRAM.")
+    p.add_argument("--num_generations", type=int, default=8)
+    p.add_argument("--max_completion_length", type=int, default=96)
+    p.add_argument("--temperature", type=float, default=1.0)
+    p.add_argument("--top_p", type=float, default=0.95)
+    p.add_argument("--top_k", type=int, default=0, help="0 = off (TRL default).")
 
-    # Optimization
-    p.add_argument("--learning_rate", type=float, default=1.5e-5,
-                   help="Peak LR. 5e-6 to 1e-5 typical for GRPO on small models.")
-    p.add_argument("--logging_steps", type=int, default=10,
-                   help="Log reward every N optimizer steps.")
+    p.add_argument("--learning_rate", type=float, default=1.5e-5)
+    p.add_argument("--beta", type=float, default=0.01)
+    p.add_argument("--seed", type=int, default=42)
+    p.add_argument("--logging_steps", type=int, default=10)
 
-    # Saving
-    p.add_argument("--save_total_limit", type=int, default=2,
-                   help="Number of per-epoch checkpoints to keep under output_dir "
-                        "(final model is always saved separately). -1 keeps all.")
-    p.add_argument("--save_merged", action="store_true",
-                   help="With --use_lora: merge the adapter into the base model "
-                        "and save a full standalone checkpoint (no PEFT needed at inference).")
+    p.add_argument("--holdout", type=int, default=300,
+                   help="Rows held out of training and written to --holdout_csv for before/after eval.")
+    p.add_argument("--holdout_csv", default="heldout_eval.csv")
 
-    # Misc
-    p.add_argument("--use_lora", type=lambda x: x.lower() in ("true", "1") if x.lower() in ("true", "false", "1", "0") else (_ for _ in ()).throw(argparse.ArgumentTypeError("Use true/false/1/0")), default=True)
-    p.add_argument("--log_prompts", action="store_true",
-                   help="Print each input prompt and its sampled completions at "
-                        "every logging step (default: off).")
+    p.add_argument("--save_steps", type=int, default=500)
+    p.add_argument("--save_total_limit", type=int, default=2)
+    p.add_argument("--save_merged", action="store_true")
+    p.add_argument("--use_lora", type=str2bool, default=True)
+    p.add_argument("--log_prompts", action="store_true")
     return p.parse_args()
 
 
@@ -420,35 +412,55 @@ def parse_args():
 # --------------------------------------------------------------------------- #
 def main():
     args = parse_args()
+    if args.batch_size % args.num_generations != 0:
+        raise SystemExit("--batch_size must be a multiple of --num_generations (it counts completions).")
 
-    # --- Data ----------------------------------------------------------------- #
+    if args.trainer == "custom":
+        from grpo import GRPOConfig, GRPOTrainer
+    else:
+        from trl import GRPOConfig, GRPOTrainer
+    print(f"Trainer: {args.trainer}")
+
+    # --- Data --------------------------------------------------------------- #
     rows = load_csv(args.csv)
     if not rows:
         raise SystemExit("No rows found in CSV.")
-    
-    # Add extra instruction to each prompt
-    system_instruction = "Count how many times the target letter appears (case-insensitive) by checking each word one by one, writing the count for each word, and then summing them inside <answer=N>. Do not write code. Example: Count 'a' in 'banana cat dog'. banana=3, cat=1, dog=0. <answer=4>\n"
-    for row in rows:
-        row["prompt"] = system_instruction + row["prompt"] + "\nWord counts: "
-
-        
-    print(f"Loaded {len(rows)} rows from {args.csv}")
+    if args.holdout > 0:
+        if args.holdout >= len(rows):
+            raise SystemExit("--holdout is larger than the dataset.")
+        idx = list(range(len(rows)))
+        random.Random(args.seed).shuffle(idx)
+        held = [rows[i] for i in idx[:args.holdout]]
+        rows = [rows[i] for i in idx[args.holdout:]]
+        write_csv(args.holdout_csv, held)
+        print(f"Held out {len(held)} rows -> {args.holdout_csv} (never trained on)")
+    check_rows(rows)
+    for r in rows:
+        r["prompt"] = format_prompt(r["prompt"])
     dataset = datasets.Dataset.from_list(rows)
 
-    # --- Model & tokenizer ------------------------------------------------------ #
+    # --- Model & tokenizer ---------------------------------------------------- #
     tokenizer = AutoTokenizer.from_pretrained(args.model)
     if tokenizer.pad_token is None:
         tokenizer.pad_token = tokenizer.eos_token
 
     device = "cuda" if torch.cuda.is_available() else "cpu"
-    print(f"Training on device: {device}")
-
     model = AutoModelForCausalLM.from_pretrained(
-        args.model,
-        dtype=torch.bfloat16,
-        attn_implementation="sdpa",
-        device_map=None,
+        args.model, dtype=torch.bfloat16, attn_implementation="sdpa", device_map=None,
     ).to(device)
+
+    # Qwen's generation_config.json ships temperature 0.7, top_p 0.8, top_k 20 and a
+    # repetition penalty above 1. Some transformers versions copy those into any
+    # GenerationConfig field left at its library default (e.g. temperature=1.0).
+    # Pin our values here so both trainers sample exactly what they compute log-probs for.
+    gc = model.generation_config
+    gc.do_sample = True
+    gc.temperature = args.temperature
+    gc.top_p = args.top_p
+    gc.top_k = args.top_k
+    gc.repetition_penalty = 1.0
+    print(f"Sampling: temperature={gc.temperature} top_p={gc.top_p} "
+          f"top_k={gc.top_k or 'off'} repetition_penalty={gc.repetition_penalty}")
 
     peft_config = None
     if args.use_lora:
@@ -460,63 +472,83 @@ def main():
             task_type="CAUSAL_LM",
         )
 
-    # --- GRPO config ------------------------------------------------------------ #
-    grpo_config = GRPOConfig(
-            output_dir=args.output_dir,
-            num_generations=args.num_generations,
-            max_completion_length=args.max_completion_length,
-            temperature=args.temperature,
-            top_p=args.top_p,
-            learning_rate=args.learning_rate,
-            lr_scheduler_type="cosine",
-            per_device_train_batch_size=args.batch_size,
-            gradient_accumulation_steps=1,
-            num_train_epochs=args.num_epochs,
-            max_steps=args.max_steps,          # -1 → use epochs
-            beta=0.01,
-            reward_weights=[1.0, 0.0],         # <--- 1.0 for reward, 0.0 for exact_accuracy (logging only!)
-            report_to=[],
-            bf16=True,
-            remove_unused_columns=False,
-            dataloader_num_workers=0,
-            save_strategy="epoch",
-            save_total_limit=args.save_total_limit,
-            logging_steps=args.logging_steps,
-        )
-    # --- Trainer ------------------------------------------------------------------ #
-    reward_log_path = "reward_log.jsonl"
-    reward_logger = RewardLoggerCallback(reward_log_path)
+    # --- Config --------------------------------------------------------------- #
+    cfg = dict(
+        output_dir=args.output_dir,
+        num_generations=args.num_generations,
+        max_completion_length=args.max_completion_length,
+        temperature=args.temperature,
+        top_p=args.top_p,
+        learning_rate=args.learning_rate,
+        lr_scheduler_type="cosine",
+        per_device_train_batch_size=args.batch_size,
+        gradient_accumulation_steps=args.grad_accum,
+        num_train_epochs=args.num_epochs,
+        max_steps=args.max_steps,
+        beta=args.beta,
+        seed=args.seed,
+        report_to=[],
+        bf16=True,
+        remove_unused_columns=False,
+        dataloader_num_workers=0,
+        save_strategy="steps",            # was "epoch": a mid-run crash used to lose everything
+        save_steps=args.save_steps,
+        save_total_limit=None if args.save_total_limit < 0 else args.save_total_limit,
+        logging_steps=args.logging_steps,
+    )
+    fields = {f.name for f in dataclasses.fields(GRPOConfig)}
+    if "reward_weights" not in fields:
+        raise SystemExit("This GRPOConfig has no reward_weights; exact_accuracy would leak into the reward.")
+    cfg["reward_weights"] = [1.0, 0.0]    # exact_accuracy is logged only
+    for k, v in {"top_k": args.top_k, "repetition_penalty": 1.0}.items():
+        if k in fields:
+            cfg[k] = v
+        else:
+            print(f"Note: {args.trainer} GRPOConfig has no '{k}'; relying on the pinned generation_config.")
+    grpo_config = GRPOConfig(**cfg)
 
-    # --- Optional prompt/completion observation --------------------------------- #
-    reward_func = reward_accuracy
-    callbacks = [reward_logger]
+    # --- Logging / reward ------------------------------------------------------ #
+    reward_logger = RewardLoggerCallback(f"{args.log_prefix}reward_log.jsonl")
+    sample_logger = SampleLogger(f"{args.log_prefix}samples_log.jsonl")
+    callbacks = [reward_logger, sample_logger]
+    obs_buffer = None
     if args.log_prompts:
         obs_buffer = ObservationBuffer()
-        reward_func = make_observing_reward(reward_accuracy, obs_buffer)
         callbacks.append(PromptCompletionLoggerCallback(obs_buffer, args.num_generations))
+    reward_func = make_reward_wrapper(sample_logger, obs_buffer)
 
     trainer = GRPOTrainer(
         model=model,
         args=grpo_config,
         train_dataset=dataset,
-        eval_dataset=None,
-        reward_funcs=[reward_func, exact_accuracy],  # <--- Pass both here!
+        reward_funcs=[reward_func, exact_accuracy],
         processing_class=tokenizer,
         peft_config=peft_config,
         callbacks=callbacks,
     )
 
-    # --- Train (with best-effort save on interrupt) -------------------------------- #
-    interrupted = False
+    # --- Train ------------------------------------------------------------------ #
+    status = "completed"
     try:
         trainer.train()
     except KeyboardInterrupt:
-        interrupted = True
-        print("\nTraining interrupted — saving final weights before exiting...")
+        status = "interrupted"
+        print("\nInterrupted. Saving current weights...")
+    except Exception:
+        status = "crashed"
+        traceback.print_exc()
+        print("\nTraining crashed. Trying to save current weights...")
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
 
-    # --- Save final weights to <output_dir>/final --------------------------------- #
-    save_final_checkpoint(trainer, tokenizer, args, interrupted=interrupted)
-    print(f"\nReward log:   {reward_log_path}")
+    try:
+        save_final_checkpoint(trainer, tokenizer, args, status)
+    except Exception:
+        traceback.print_exc()
+        print(f"Final save failed. Latest periodic checkpoint is under {args.output_dir}/checkpoint-*")
+    print(f"\nLogs: {args.log_prefix}reward_log.jsonl, {args.log_prefix}samples_log.jsonl | status: {status}")
+    if status == "crashed":
+        raise SystemExit(1)
 
 
 if __name__ == "__main__":

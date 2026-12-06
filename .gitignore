@@ -4,3 +4,5 @@ reward_log.jsonl
 reward_curve.png
 grpo_checkpoints
 training_results/weights
+samples_log.jsonl
+heldout_eval.csv
