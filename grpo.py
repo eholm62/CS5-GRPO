@@ -3,15 +3,16 @@
 From-scratch GRPO (Group Relative Policy Optimization), interface-compatible
 with the parts of TRL's GRPOTrainer that train_grpo.py uses.
 
-One policy update per generation round (TRL's num_iterations=1):
-  1. sample G completions per prompt (left-padded batch generate)
-  2. score them with every reward function, combine with reward_weights
-  3. group-normalise:   A_i = (r_i - mean_group) / (std_group + 1e-4)
-  4. loss = sum_t [ -min(rho*A, clip(rho, 1-eps, 1+eps)*A) + beta * KL_t ] / (#completion tokens)
-     rho = pi / pi_old == 1 on-policy (old = cur.detach()), so only the gradient matters
-     KL_t = exp(ref - cur) - (ref - cur) - 1   (k3 estimator, same as TRL)
-Log-probs (and entropy) use logits / temperature so they describe the
-distribution the completions were actually sampled from (same as TRL).
+Per micro-step (TRL's num_iterations=1):
+  1. sample G completions per prompt, score them, combine with reward_weights
+  2. dynamic sampling (DAPO, optional): groups whose G rewards are all equal give zero
+     advantage, i.e. no learning signal. Up to `dynamic_sampling_rounds` extra rounds draw
+     fresh prompts from the training set to replace them. Logged reward/accuracy metrics
+     always come from the FIRST round only, so curves stay comparable to plain GRPO.
+  3. A_i = (r_i - mean_group) / (std_group + 1e-4)
+  4. loss = sum_t [ -min(rho*A, clip(rho)*A) + beta * KL_t ] / (#completion tokens)
+     rho == 1 on-policy (old = cur.detach()); KL_t = exp(ref-cur) - (ref-cur) - 1 (k3, as TRL)
+Log-probs use logits / temperature, matching the distribution that was sampled.
 """
 import copy
 import inspect
@@ -27,6 +28,8 @@ from transformers.utils import is_peft_available
 
 logger = logging.getLogger(__name__)
 
+_ZERO_STD = 1e-6
+
 
 @dataclass
 class GRPOConfig(TrainingArguments):
@@ -36,10 +39,11 @@ class GRPOConfig(TrainingArguments):
     beta: float = 0.0
     temperature: float = 1.0
     top_p: float = 1.0
-    top_k: Optional[int] = None          # None or 0 = top-k disabled (TRL's default)
-    repetition_penalty: float = 1.0      # 1.0 = off. Anything else makes sampling off-policy.
+    top_k: Optional[int] = None          # None or 0 = off (TRL default)
+    repetition_penalty: float = 1.0      # 1.0 = off; anything else makes sampling off-policy
     epsilon: float = 0.2
     reward_weights: Optional[list[float]] = None
+    dynamic_sampling_rounds: int = 0     # extra rounds to replace zero-variance groups (0 = off)
 
 
 def _first_attr(obj, names, default=None):
@@ -72,44 +76,35 @@ class GRPOTrainer(Trainer):
     ):
         if args is None:
             raise ValueError("GRPOTrainer requires a GRPOConfig.")
+        self.reward_funcs = list(reward_funcs) if isinstance(reward_funcs, (list, tuple)) else [reward_funcs]
 
-        self.reward_funcs = (
-            list(reward_funcs) if isinstance(reward_funcs, (list, tuple)) else [reward_funcs]
-        )
-
-        # ---- config sanity checks (fail fast instead of silently mis-training) ----
         G = int(args.num_generations)
         if G < 2:
-            raise ValueError("num_generations must be >= 2 (group std is undefined otherwise).")
+            raise ValueError("num_generations must be >= 2.")
         if int(args.per_device_train_batch_size) % G != 0:
             raise ValueError(
-                f"per_device_train_batch_size ({args.per_device_train_batch_size}) must be a "
-                f"multiple of num_generations ({G}); it counts COMPLETIONS, like TRL."
+                f"per_device_train_batch_size ({args.per_device_train_batch_size}) must be a multiple "
+                f"of num_generations ({G}); it counts COMPLETIONS, like TRL."
             )
         weights = getattr(args, "reward_weights", None)
         if weights is not None and len(weights) != len(self.reward_funcs):
-            raise ValueError(
-                f"reward_weights has {len(weights)} entries but there are "
-                f"{len(self.reward_funcs)} reward functions."
-            )
+            raise ValueError(f"reward_weights has {len(weights)} entries for {len(self.reward_funcs)} reward functions.")
 
         self.reward_processing_classes = reward_processing_classes
         self.peft_config = peft_config
         self._pending_metrics: dict = {"sums": {}, "count": 0}
-        self._last_reward_std = torch.tensor(0.0)
-        self._last_frac_zero_std = torch.tensor(0.0)
-        self._last_func_metrics: dict = {}
         self._printed_gen_config = False
-
+        self._refill_order, self._refill_pos, self._refill_epoch = None, 0, 0
         args.remove_unused_columns = False
 
-        # ---- PEFT ----
-        self._is_peft = peft_config is not None
-        if self._is_peft:
+        # ---- PEFT: new adapter from peft_config, or an already-wrapped PeftModel ----
+        already_peft = getattr(model, "peft_config", None) is not None and hasattr(model, "disable_adapter")
+        if peft_config is not None and not already_peft:
             if not is_peft_available():
                 raise ImportError("peft must be installed for peft_config.")
             from peft import get_peft_model
             model = get_peft_model(model, peft_config)
+        self._is_peft = peft_config is not None or already_peft
 
         # ---- processing class ----
         if processing_class is not None:
@@ -118,11 +113,8 @@ class GRPOTrainer(Trainer):
             self.processing_class = tokenizer
         else:
             self.processing_class = self._infer_processing_class(model)
-
         pad = getattr(self.processing_class, "pad_token_id", None)
-        self._pad_token_id = pad if pad is not None else (
-            getattr(self.processing_class, "eos_token_id", 0) or 0
-        )
+        self._pad_token_id = pad if pad is not None else (getattr(self.processing_class, "eos_token_id", 0) or 0)
 
         # ---- reference model (PEFT uses disable_adapter() instead of a copy) ----
         self.ref_model = None
@@ -132,24 +124,12 @@ class GRPOTrainer(Trainer):
             self.ref_model.eval()
             for p in self.ref_model.parameters():
                 p.requires_grad_(False)
-        if beta > 0.0 and self._is_peft and not hasattr(model, "disable_adapter"):
-            logger.warning(
-                "GRPOTrainer: beta=%.4f with PEFT but the model has no disable_adapter(); "
-                "the KL penalty will be zero.", beta,
-            )
 
         if optimizers is None:
             optimizers = (None, None)
-
-        trainer_kwargs: dict = dict(
-            model=model,
-            args=args,
-            train_dataset=train_dataset,
-            eval_dataset=eval_dataset,
-            compute_metrics=compute_metrics,
-            callbacks=callbacks,
-            optimizers=optimizers,
-        )
+        trainer_kwargs: dict = dict(model=model, args=args, train_dataset=train_dataset,
+                                    eval_dataset=eval_dataset, compute_metrics=compute_metrics,
+                                    callbacks=callbacks, optimizers=optimizers)
         t_params = inspect.signature(Trainer.__init__).parameters
         if "processing_class" in t_params:
             trainer_kwargs["processing_class"] = self.processing_class
@@ -157,28 +137,21 @@ class GRPOTrainer(Trainer):
             trainer_kwargs["tokenizer"] = self.processing_class
         if "preprocess_logits_for_metrics" in t_params:
             trainer_kwargs["preprocess_logits_for_metrics"] = preprocess_logits_for_metrics
-
         super().__init__(**trainer_kwargs)
 
         if self.ref_model is not None:
             self.ref_model = self.ref_model.to(self.model.device)
 
     # ------------------------------------------------------------------
-    # Processing class inference
-    # ------------------------------------------------------------------
     def _infer_processing_class(self, model):
-        model_name = None
-        if hasattr(model, "config") and hasattr(model.config, "_name_or_path"):
-            model_name = model.config._name_or_path
-        elif hasattr(model, "name_or_path"):
-            model_name = model.name_or_path
-        if model_name is None:
+        name = getattr(getattr(model, "config", None), "_name_or_path", None) or getattr(model, "name_or_path", None)
+        if name is None:
             raise ValueError("Cannot infer a processing_class from the model.")
         from transformers import AutoTokenizer
-        return AutoTokenizer.from_pretrained(model_name)
+        return AutoTokenizer.from_pretrained(name)
 
     # ------------------------------------------------------------------
-    # Data loading
+    # Data
     # ------------------------------------------------------------------
     @staticmethod
     def _prompt_collate(examples):
@@ -189,14 +162,14 @@ class GRPOTrainer(Trainer):
         return batch
 
     def _prompts_per_batch(self):
-        # Like TRL: per_device_train_batch_size counts COMPLETIONS, so
-        # prompts per micro-batch = per_device_train_batch_size // num_generations.
         return int(self.args.per_device_train_batch_size) // int(self.args.num_generations)
+
+    def _seed(self):
+        return int(_first_attr(self.args, ("data_seed", "seed"), 42))
 
     def get_train_dataloader(self):
         if self.train_dataset is None:
             return None
-        seed = _first_attr(self.args, ("data_seed", "seed"), 42)
         return DataLoader(
             self.train_dataset,
             batch_size=self._prompts_per_batch(),
@@ -205,15 +178,27 @@ class GRPOTrainer(Trainer):
             num_workers=self.args.dataloader_num_workers,
             pin_memory=self.args.dataloader_pin_memory,
             drop_last=self.args.dataloader_drop_last,
-            generator=torch.Generator().manual_seed(int(seed)),
+            generator=torch.Generator().manual_seed(self._seed()),
         )
+
+    def _refill_prompts(self, n):
+        """n fresh prompts for dynamic sampling, from an independent shuffled pass over the data."""
+        ds = self.train_dataset
+        if self._refill_order is None or self._refill_pos + n > len(self._refill_order):
+            g = torch.Generator().manual_seed(self._seed() + 1000 + self._refill_epoch)
+            self._refill_order = torch.randperm(len(ds), generator=g).tolist()
+            self._refill_pos = 0
+            self._refill_epoch += 1
+        idx = self._refill_order[self._refill_pos:self._refill_pos + n]
+        self._refill_pos += n
+        batch = self._prompt_collate([ds[int(i)] for i in idx])
+        prompts = batch.pop("prompts")
+        return prompts, batch
 
     # ------------------------------------------------------------------
     # Loss / metrics hooks
     # ------------------------------------------------------------------
     def compute_loss(self, model, inputs, return_outputs=False, num_items_in_batch=None):
-        # The batch has no "labels", so Trainer passes num_items_in_batch=None and
-        # divides this loss by gradient_accumulation_steps itself.
         extra_kwargs = {k: v for k, v in inputs.items() if k != "prompts"}
         result = self._grpo_forward(model, inputs["prompts"], **extra_kwargs)
         if return_outputs:
@@ -221,29 +206,22 @@ class GRPOTrainer(Trainer):
         return result["loss"]
 
     def compute_loss_and_metrics(self, model, inputs, num_items_in_batch=None):
-        loss, result = self.compute_loss(
-            model, inputs, return_outputs=True, num_items_in_batch=num_items_in_batch
-        )
-        metrics = {
-            k: (float(v.item()) if hasattr(v, "item") else float(v))
-            for k, v in result["metrics"].items()
-            if k != "loss"
-        }
+        loss, result = self.compute_loss(model, inputs, return_outputs=True, num_items_in_batch=num_items_in_batch)
+        metrics = {k: (float(v.item()) if hasattr(v, "item") else float(v))
+                   for k, v in result["metrics"].items() if k != "loss"}
         return loss, metrics
 
     def log(self, logs, start_time=None, **kwargs):
-        """Add GRPO metrics averaged over every micro-step since the last log()."""
         pm = self._pending_metrics
         if pm["count"] > 0:
             for k, s in pm["sums"].items():
-                if k == "loss":  # Trainer's own loss is authoritative
-                    continue
-                logs.setdefault(k, s / pm["count"])
+                if k != "loss":
+                    logs.setdefault(k, s / pm["count"])
             self._pending_metrics = {"sums": {}, "count": 0}
         return super().log(logs, start_time, **kwargs)
 
     # ------------------------------------------------------------------
-    # Length / sampling helpers
+    # Sampling helpers
     # ------------------------------------------------------------------
     def _max_prompt_length(self):
         v = _first_attr(self.args, ("max_prompt_length",))
@@ -255,17 +233,14 @@ class GRPOTrainer(Trainer):
 
     def _top_k(self):
         k = getattr(self.args, "top_k", None)
-        return 0 if (k is None or int(k) <= 0) else int(k)   # 0 disables top-k in HF
+        return 0 if (k is None or int(k) <= 0) else int(k)
 
     def _eos_token_ids(self, model):
-        """All stop ids: tokenizer EOS plus the model's (Qwen2.5: <|im_end|>, <|endoftext|>)."""
         tok = self.processing_class
         ids = set()
-        for src in (
-            getattr(tok, "eos_token_id", None),
-            getattr(getattr(model, "generation_config", None), "eos_token_id", None),
-            getattr(getattr(model, "config", None), "eos_token_id", None),
-        ):
+        for src in (getattr(tok, "eos_token_id", None),
+                    getattr(getattr(model, "generation_config", None), "eos_token_id", None),
+                    getattr(getattr(model, "config", None), "eos_token_id", None)):
             if isinstance(src, (list, tuple, set)):
                 ids.update(int(x) for x in src if x is not None)
             elif src is not None:
@@ -274,18 +249,9 @@ class GRPOTrainer(Trainer):
             ids.add(int(self._pad_token_id))
         return sorted(ids)
 
-    # ------------------------------------------------------------------
-    # Sampling
-    # ------------------------------------------------------------------
     @torch.no_grad()
     def _sample_completions(self, model, prompts):
-        """
-        One generate() call per micro-batch, rows ordered [p0 x G, p1 x G, ...].
-        Prompts are left-padded for generation. The training batch later uses the
-        unpadded prompt ids. Completions are trimmed right after the first stop
-        token, and the stop token is kept so the model learns to emit it.
-        Returns flat_prompts, prompt_ids, completion_ids, truncated flags.
-        """
+        """One generate() per call, rows [p0 x G, p1 x G, ...]. Completions keep their stop token."""
         tok = self.processing_class
         G = int(self.args.num_generations)
         temperature = float(self.args.temperature)
@@ -297,7 +263,6 @@ class GRPOTrainer(Trainer):
         eos_ids = self._eos_token_ids(model)
         max_pl = self._max_prompt_length()
 
-        # Tokenize. If a prompt is too long, keep its END (the actual question), like TRL.
         prompt_ids = []
         for p in prompts:
             ids = tok(p, return_tensors="pt")["input_ids"][0].long()
@@ -305,7 +270,6 @@ class GRPOTrainer(Trainer):
                 ids = ids[-max_pl:]
             prompt_ids.append(ids)
 
-        # Left-pad into one rectangular batch.
         L_pad = max(int(x.shape[0]) for x in prompt_ids)
         P = len(prompt_ids)
         base_ids = torch.full((P, L_pad), int(self._pad_token_id), dtype=torch.long)
@@ -316,33 +280,22 @@ class GRPOTrainer(Trainer):
         input_ids = base_ids.repeat_interleave(G, dim=0).to(model.device)
         attention_mask = base_am.repeat_interleave(G, dim=0).to(model.device)
 
-        # Fully explicit config, so nothing is inherited from the hub's generation_config.json.
         generation_config = GenerationConfig(
-            max_new_tokens=self._max_completion_length(),
-            do_sample=True,
-            temperature=temperature,
-            top_p=top_p,
-            top_k=top_k,
-            repetition_penalty=rep,
-            pad_token_id=int(self._pad_token_id),
-            eos_token_id=eos_ids,
+            max_new_tokens=self._max_completion_length(), do_sample=True,
+            temperature=temperature, top_p=top_p, top_k=top_k, repetition_penalty=rep,
+            pad_token_id=int(self._pad_token_id), eos_token_id=eos_ids,
         )
         if not self._printed_gen_config:
-            print(
-                f"[grpo] sampling: temperature={temperature} top_p={top_p} "
-                f"top_k={top_k or 'off'} repetition_penalty={rep} "
-                f"max_new_tokens={self._max_completion_length()} stop_ids={eos_ids}"
-            )
+            print(f"[grpo] sampling: temperature={temperature} top_p={top_p} top_k={top_k or 'off'} "
+                  f"repetition_penalty={rep} max_new_tokens={self._max_completion_length()} "
+                  f"stop_ids={eos_ids} dynamic_sampling_rounds={getattr(self.args, 'dynamic_sampling_rounds', 0)}")
             self._printed_gen_config = True
 
         was_training = model.training
         model.eval()
         try:
-            out = model.generate(
-                input_ids=input_ids,
-                attention_mask=attention_mask,
-                generation_config=generation_config,
-            )
+            out = model.generate(input_ids=input_ids, attention_mask=attention_mask,
+                                 generation_config=generation_config)
         finally:
             if was_training:
                 model.train()
@@ -360,22 +313,56 @@ class GRPOTrainer(Trainer):
                     completion = completion[: stop[0].item() + 1]
                     truncated.append(False)
                 else:
-                    truncated.append(True)  # hit max_new_tokens without stopping
+                    truncated.append(True)
                 cids_list.append(completion.cpu())
                 row += 1
         return flat_prompts, pids_list, cids_list, truncated
 
     # ------------------------------------------------------------------
-    # Batch construction
+    # Rewards / rollouts
+    # ------------------------------------------------------------------
+    def _compute_rewards(self, flat_prompts, cids_list, rollout_round=0, **kwargs):
+        """Returns (combined rewards, list of per-function score lists)."""
+        proc = self.processing_class
+        completions = [proc.decode(c, skip_special_tokens=True) for c in cids_list]
+        cids = [c.tolist() for c in cids_list]
+        n = len(completions)
+        all_scores = []
+        for rf in self.reward_funcs:
+            scores = rf(prompts=flat_prompts, completions=completions, completion_ids=cids,
+                        rollout_round=rollout_round, **kwargs)
+            scores = [0.0 if s is None else float(s) for s in scores]
+            if len(scores) != n:
+                raise ValueError(f"Reward function {getattr(rf, '__name__', rf)} returned "
+                                 f"{len(scores)} scores for {n} completions.")
+            all_scores.append(scores)
+        weights = getattr(self.args, "reward_weights", None) or [1.0] * len(self.reward_funcs)
+        combined = [float(sum(w * s for w, s in zip(weights, row))) for row in zip(*all_scores)]
+        return combined, all_scores
+
+    def _rollout(self, model, prompts, extra, rollout_round):
+        """Sample + score. Returns (groups, combined rewards, per-function scores, truncated flags)."""
+        G = int(self.args.num_generations)
+        flat_prompts, pids, cids, truncated = self._sample_completions(model, prompts)
+        flat_extra = {k: [v for v in vals for _ in range(G)] for k, vals in extra.items()}
+        combined, all_scores = self._compute_rewards(flat_prompts, cids, rollout_round=rollout_round, **flat_extra)
+        groups = []
+        for i in range(len(prompts)):
+            sl = slice(i * G, (i + 1) * G)
+            r = combined[sl]
+            groups.append({"pids": pids[sl], "cids": cids[sl], "rewards": r,
+                           "std": float(torch.tensor(r).std())})
+        return groups, combined, all_scores, truncated
+
+    # ------------------------------------------------------------------
+    # Batch construction / token helpers
     # ------------------------------------------------------------------
     def _build_training_batch(self, pids_list, cids_list):
-        """Right-padded [prompt | completion | pad]. cmask = 1 on completion tokens."""
         pad = int(self._pad_token_id)
         seqs, cms = [], []
         for p, c in zip(pids_list, cids_list):
             seqs.append(torch.cat([p, c]))
-            cms.append(torch.cat([torch.zeros(len(p), dtype=torch.long),
-                                  torch.ones(len(c), dtype=torch.long)]))
+            cms.append(torch.cat([torch.zeros(len(p), dtype=torch.long), torch.ones(len(c), dtype=torch.long)]))
         L = max(s.shape[0] for s in seqs)
         B = len(seqs)
         input_ids = torch.full((B, L), pad, dtype=torch.long)
@@ -388,12 +375,8 @@ class GRPOTrainer(Trainer):
             cmask[i, :sl] = m
         return input_ids, attn, cmask
 
-    # ------------------------------------------------------------------
-    # Token-level helpers (row-wise to keep the 152k-vocab logits small in VRAM)
-    # ------------------------------------------------------------------
     @staticmethod
     def _token_logps(logits, input_ids, temperature: float = 1.0):
-        """log p(input_ids[t+1] | <=t) at the given temperature. Shape [B, L-1]."""
         shift_logits = logits[:, :-1, :]
         shift_labels = input_ids[:, 1:]
         rows = []
@@ -407,7 +390,6 @@ class GRPOTrainer(Trainer):
     @staticmethod
     @torch.no_grad()
     def _token_entropy(logits, temperature: float = 1.0):
-        """Per-token entropy of the (temperature-scaled) distribution. Shape [B, L-1]."""
         shift_logits = logits[:, :-1, :]
         rows = []
         for i in range(shift_logits.shape[0]):
@@ -415,46 +397,12 @@ class GRPOTrainer(Trainer):
             rows.append(-(log_probs.exp() * log_probs).sum(-1))
         return torch.stack(rows, dim=0)
 
-    # ------------------------------------------------------------------
-    # Rewards and advantages
-    # ------------------------------------------------------------------
-    def _compute_rewards(self, flat_prompts, cids_list, **kwargs):
-        proc = self.processing_class
-        completions = [proc.decode(c, skip_special_tokens=True) for c in cids_list]
-        cids = [c.tolist() for c in cids_list]
-        n = len(completions)
-
-        all_scores = []
-        for rf in self.reward_funcs:
-            scores = rf(prompts=flat_prompts, completions=completions,
-                        completion_ids=cids, **kwargs)
-            scores = [0.0 if s is None else float(s) for s in scores]
-            if len(scores) != n:
-                raise ValueError(f"Reward function {getattr(rf, '__name__', rf)} returned "
-                                 f"{len(scores)} scores for {n} completions.")
-            all_scores.append(scores)
-
-        weights = getattr(self.args, "reward_weights", None) or [1.0] * len(self.reward_funcs)
-
-        self._last_func_metrics = {}
-        for rf, scores in zip(self.reward_funcs, all_scores):
-            name = getattr(rf, "__name__", "reward_fn")
-            t = torch.tensor(scores, dtype=torch.float32)
-            self._last_func_metrics[f"rewards/{name}/mean"] = t.mean()
-            self._last_func_metrics[f"rewards/{name}/std"] = t.std() if n > 1 else torch.tensor(0.0)
-
-        return [float(sum(w * s for w, s in zip(weights, row))) for row in zip(*all_scores)]
-
     def _group_advantages(self, rewards):
         G = int(self.args.num_generations)
-        if len(rewards) % G != 0:
-            raise ValueError(f"{len(rewards)} rewards not divisible by num_generations={G}.")
         r = torch.tensor(rewards, dtype=torch.float32).view(-1, G)
         mean = r.mean(1, keepdim=True)
-        std = r.std(1, keepdim=True)  # unbiased, same as TRL
-        self._last_reward_std = std.mean()
-        self._last_frac_zero_std = (std.squeeze(-1) < 1e-6).float().mean()
-        return ((r - mean) / (std + 1e-4)).view(-1)  # identical rewards give advantage 0
+        std = r.std(1, keepdim=True)
+        return ((r - mean) / (std + 1e-4)).view(-1)
 
     # ------------------------------------------------------------------
     # Core GRPO step
@@ -464,26 +412,45 @@ class GRPOTrainer(Trainer):
         G = int(args.num_generations)
         temp = float(args.temperature)
         device = model.device
+        P0 = len(prompts)
 
-        # 1. sample
-        flat_prompts, pids, cids, truncated = self._sample_completions(model, prompts)
+        # 1. first rollout (this is what the logged metrics describe)
+        groups0, rewards0, scores0, trunc0 = self._rollout(model, prompts, extra_kwargs, 0)
+        zero0 = [g["std"] < _ZERO_STD for g in groups0]
+
+        # 2. dynamic sampling: replace zero-variance groups with fresh prompts
+        max_rounds = int(getattr(args, "dynamic_sampling_rounds", 0) or 0)
+        rounds = 0
+        if max_rounds > 0 and self.train_dataset is not None:
+            keep = [g for g in groups0 if g["std"] >= _ZERO_STD]
+            while len(keep) < P0 and rounds < max_rounds:
+                rounds += 1
+                new_prompts, new_extra = self._refill_prompts(P0 - len(keep))
+                new_groups, _, _, _ = self._rollout(model, new_prompts, new_extra, rounds)
+                keep += [g for g in new_groups if g["std"] >= _ZERO_STD]
+            if not keep:
+                keep = groups0          # nothing informative: advantages are 0, only KL acts
+            keep = keep[:P0]
+        else:
+            keep = groups0
+        informative = sum(g["std"] >= _ZERO_STD for g in keep)
+
+        pids = [p for g in keep for p in g["pids"]]
+        cids = [c for g in keep for c in g["cids"]]
+        rewards = [r for g in keep for r in g["rewards"]]
+
+        # 3. forward passes on the training batch
         input_ids, attn, cmask = self._build_training_batch(pids, cids)
         input_ids, attn, cmask = input_ids.to(device), attn.to(device), cmask.to(device)
-
-        flat_extra = {k: [v for v in vals for _ in range(G)] for k, vals in extra_kwargs.items()}
-
-        # logps[t] predicts token t+1, so the mask is shifted by one
         shift_mask = cmask[:, 1:].float()
         denom = shift_mask.sum().clamp(min=1.0)
 
-        # 2. policy forward (old == cur on-policy, so one pass is enough)
         out = model(input_ids=input_ids, attention_mask=attn, use_cache=False)
         cur_logps = self._token_logps(out.logits, input_ids, temperature=temp)
         old_logps = cur_logps.detach()
         entropy = (self._token_entropy(out.logits, temperature=temp) * shift_mask).sum() / denom
-        del out  # free policy logits before the reference pass
+        del out
 
-        # 3. reference forward
         ref_logps = None
         if self.ref_model is not None:
             with torch.no_grad():
@@ -503,11 +470,8 @@ class GRPOTrainer(Trainer):
         else:
             kl_tok = torch.zeros_like(cur_logps)
 
-        # 4. rewards and advantages
-        rewards = self._compute_rewards(flat_prompts, cids, **flat_extra)
+        # 4. loss
         adv_tok = self._group_advantages(rewards).to(device).unsqueeze(1)
-
-        # 5. loss, normalized by total completion tokens (TRL bnpo/dapo)
         eps = float(_first_attr(args, ("epsilon", "epsilon_low"), 0.2) or 0.2)
         surr1 = ratio * adv_tok
         surr2 = torch.clamp(ratio, 1.0 - eps, 1.0 + eps) * adv_tok
@@ -516,24 +480,31 @@ class GRPOTrainer(Trainer):
         beta = float(getattr(args, "beta", 0.0) or 0.0)
         loss = pg_loss + beta * kl_loss
 
-        # 6. metrics (names match TRL where possible)
+        # 5. metrics: reward/accuracy/length/std from the FIRST rollout (unbiased); loss terms from the batch
         clip_frac = (((ratio - 1.0).abs() > eps).float() * shift_mask).sum() / denom
+        stds0 = [g["std"] for g in groups0]
         metrics = {
             "loss": loss.detach(),
-            "reward": torch.tensor(rewards, dtype=torch.float32).mean(),
-            "reward_std": self._last_reward_std,
-            "frac_reward_zero_std": self._last_frac_zero_std,
+            "reward": sum(rewards0) / len(rewards0),
+            "reward_std": sum(stds0) / len(stds0),
+            "frac_reward_zero_std": sum(zero0) / len(zero0),
             "kl": kl_loss.detach(),
             "entropy": entropy.detach(),
             "clip_ratio": clip_frac.detach(),
-            "completions/mean_length": cmask.sum(1).float().mean(),
-            "completions/clipped_ratio": torch.tensor(float(sum(truncated)) / max(len(truncated), 1)),
-            **self._last_func_metrics,
+            "completions/mean_length": sum(len(c) for g in groups0 for c in g["cids"]) / (len(groups0) * G),
+            "completions/clipped_ratio": sum(trunc0) / max(len(trunc0), 1),
+            "dynamic/extra_rounds": float(rounds),
+            "dynamic/informative_groups": informative / max(P0, 1),
         }
+        for rf, scores in zip(self.reward_funcs, scores0):
+            name = getattr(rf, "__name__", "reward_fn")
+            t = torch.tensor(scores, dtype=torch.float32)
+            metrics[f"rewards/{name}/mean"] = t.mean()
+            metrics[f"rewards/{name}/std"] = t.std() if t.numel() > 1 else torch.tensor(0.0)
+
         pm = self._pending_metrics
         for k, v in metrics.items():
             val = float(v.item()) if hasattr(v, "item") else float(v)
             pm["sums"][k] = pm["sums"].get(k, 0.0) + val
         pm["count"] += 1
-
         return {"loss": loss, "metrics": metrics}
