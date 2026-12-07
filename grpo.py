@@ -6,12 +6,20 @@ with the parts of TRL's GRPOTrainer that train_grpo.py uses.
 One policy update per generation round (TRL's num_iterations=1):
   1. sample G completions per prompt (left-padded batch generate)
   2. score them with every reward function, combine with reward_weights
-  3. group-normalise:   A_i = (r_i - mean_group) / (std_group + 1e-4)
-  4. loss = sum_t [ -min(rho*A, clip(rho, 1-eps, 1+eps)*A) + beta * KL_t ] / (#completion tokens)
+  3. (optional, DAPO-style dynamic sampling) drop groups whose G rewards are all
+     identical (zero advantage => zero gradient) and replace them with freshly
+     sampled prompts, so every micro-step carries learning signal
+  4. advantages:  A_i = r_i - mean_group, divided by std_group ("group"),
+     by the std over the micro-batch ("batch"), or not at all ("none", Dr. GRPO)
+  5. loss = sum_t [ -min(rho*A, clip(rho, 1-eps, 1+eps)*A) + beta * KL_t ] / (#completion tokens)
      rho = pi / pi_old == 1 on-policy (old = cur.detach()), so only the gradient matters
-     KL_t = exp(ref - cur) - (ref - cur) - 1   (k3 estimator, same as TRL)
+     and clip_ratio is always 0 by construction.
+     KL_t = exp(ref - cur) - (ref - cur) - 1   (k3 estimator, same as TRL).
+     With beta == 0 the reference forward pass is skipped entirely.
 Log-probs (and entropy) use logits / temperature so they describe the
 distribution the completions were actually sampled from (same as TRL).
+The LM head is only evaluated on completion positions (logits_to_keep) when the
+model supports it, which saves time and VRAM with Qwen's 152k vocabulary.
 """
 import copy
 import inspect
@@ -22,6 +30,7 @@ from typing import Optional
 import torch
 import torch.nn.functional as F
 from torch.utils.data import DataLoader
+from torch.utils.checkpoint import checkpoint
 from transformers import GenerationConfig, Trainer, TrainingArguments
 from transformers.utils import is_peft_available
 
@@ -40,6 +49,11 @@ class GRPOConfig(TrainingArguments):
     repetition_penalty: float = 1.0      # 1.0 = off. Anything else makes sampling off-policy.
     epsilon: float = 0.2
     reward_weights: Optional[list[float]] = None
+    scale_rewards: str = "group"         # "group" (GRPO), "batch", or "none" (Dr. GRPO)
+    dynamic_sampling: bool = False       # DAPO: replace zero-std groups with fresh prompts
+    max_resample_rounds: int = 3         # extra generate() rounds per micro-step at most
+    mask_truncated_completions: bool = False  # exclude completions that hit max length from the loss
+    logit_chunk: int = 64                # completion positions per lm_head chunk
 
 
 def _first_attr(obj, names, default=None):
@@ -92,14 +106,19 @@ class GRPOTrainer(Trainer):
                 f"reward_weights has {len(weights)} entries but there are "
                 f"{len(self.reward_funcs)} reward functions."
             )
+        scale = str(getattr(args, "scale_rewards", "group")).lower()
+        if scale not in ("group", "batch", "none"):
+            raise ValueError(f"scale_rewards must be 'group', 'batch' or 'none', got {scale!r}.")
+        self._scale_rewards = scale
 
         self.reward_processing_classes = reward_processing_classes
         self.peft_config = peft_config
-        self._pending_metrics: dict = {"sums": {}, "count": 0}
-        self._last_reward_std = torch.tensor(0.0)
-        self._last_frac_zero_std = torch.tensor(0.0)
-        self._last_func_metrics: dict = {}
+        self._pending_metrics: dict = {"sums": {}, "counts": {}}
         self._printed_gen_config = False
+        self._logits_to_keep_ok: Optional[bool] = None
+        self._resample_perm = None
+        self._resample_pos = 0
+        self._resample_epoch = 0
 
         args.remove_unused_columns = False
 
@@ -110,6 +129,8 @@ class GRPOTrainer(Trainer):
                 raise ImportError("peft must be installed for peft_config.")
             from peft import get_peft_model
             model = get_peft_model(model, peft_config)
+            if getattr(args, "gradient_checkpointing", False) and hasattr(model, "enable_input_require_grads"):
+                model.enable_input_require_grads()
 
         # ---- processing class ----
         if processing_class is not None:
@@ -124,18 +145,18 @@ class GRPOTrainer(Trainer):
             getattr(self.processing_class, "eos_token_id", 0) or 0
         )
 
-        # ---- reference model (PEFT uses disable_adapter() instead of a copy) ----
+        # ---- reference model (only when beta > 0; PEFT uses disable_adapter()) ----
         self.ref_model = None
-        beta = float(getattr(args, "beta", 0.0) or 0.0)
-        if beta > 0.0 and not self._is_peft:
+        self._beta = float(getattr(args, "beta", 0.0) or 0.0)
+        if self._beta > 0.0 and not self._is_peft:
             self.ref_model = copy.deepcopy(model)
             self.ref_model.eval()
             for p in self.ref_model.parameters():
                 p.requires_grad_(False)
-        if beta > 0.0 and self._is_peft and not hasattr(model, "disable_adapter"):
+        if self._beta > 0.0 and self._is_peft and not hasattr(model, "disable_adapter"):
             logger.warning(
                 "GRPOTrainer: beta=%.4f with PEFT but the model has no disable_adapter(); "
-                "the KL penalty will be zero.", beta,
+                "the KL penalty will be zero.", self._beta,
             )
 
         if optimizers is None:
@@ -193,10 +214,12 @@ class GRPOTrainer(Trainer):
         # prompts per micro-batch = per_device_train_batch_size // num_generations.
         return int(self.args.per_device_train_batch_size) // int(self.args.num_generations)
 
+    def _seed(self):
+        return int(_first_attr(self.args, ("data_seed", "seed"), 42))
+
     def get_train_dataloader(self):
         if self.train_dataset is None:
             return None
-        seed = _first_attr(self.args, ("data_seed", "seed"), 42)
         return DataLoader(
             self.train_dataset,
             batch_size=self._prompts_per_batch(),
@@ -205,8 +228,22 @@ class GRPOTrainer(Trainer):
             num_workers=self.args.dataloader_num_workers,
             pin_memory=self.args.dataloader_pin_memory,
             drop_last=self.args.dataloader_drop_last,
-            generator=torch.Generator().manual_seed(int(seed)),
+            generator=torch.Generator().manual_seed(self._seed()),
         )
+
+    def _draw_prompts(self, n):
+        """n replacement prompts for dynamic sampling (own shuffled stream, separate from the dataloader)."""
+        ds = self.train_dataset
+        if self._resample_perm is None or self._resample_pos + n > len(self._resample_perm):
+            g = torch.Generator().manual_seed(self._seed() + 1000 + self._resample_epoch)
+            self._resample_perm = torch.randperm(len(ds), generator=g).tolist()
+            self._resample_pos = 0
+            self._resample_epoch += 1
+        idx = self._resample_perm[self._resample_pos:self._resample_pos + n]
+        self._resample_pos += n
+        batch = self._prompt_collate([ds[int(i)] for i in idx])
+        prompts = batch.pop("prompts")
+        return prompts, batch
 
     # ------------------------------------------------------------------
     # Loss / metrics hooks
@@ -231,15 +268,23 @@ class GRPOTrainer(Trainer):
         }
         return loss, metrics
 
+    def _accumulate_metrics(self, metrics):
+        pm = self._pending_metrics
+        for k, v in metrics.items():
+            val = float(v.item()) if hasattr(v, "item") else float(v)
+            if val != val:  # NaN: metric not defined for this micro-step
+                continue
+            pm["sums"][k] = pm["sums"].get(k, 0.0) + val
+            pm["counts"][k] = pm["counts"].get(k, 0) + 1
+
     def log(self, logs, start_time=None, **kwargs):
         """Add GRPO metrics averaged over every micro-step since the last log()."""
         pm = self._pending_metrics
-        if pm["count"] > 0:
-            for k, s in pm["sums"].items():
-                if k == "loss":  # Trainer's own loss is authoritative
-                    continue
-                logs.setdefault(k, s / pm["count"])
-            self._pending_metrics = {"sums": {}, "count": 0}
+        for k, s in pm["sums"].items():
+            if k == "loss":  # Trainer's own loss is authoritative
+                continue
+            logs.setdefault(k, s / max(pm["counts"].get(k, 1), 1))
+        self._pending_metrics = {"sums": {}, "counts": {}}
         return super().log(logs, start_time, **kwargs)
 
     # ------------------------------------------------------------------
@@ -331,7 +376,9 @@ class GRPOTrainer(Trainer):
             print(
                 f"[grpo] sampling: temperature={temperature} top_p={top_p} "
                 f"top_k={top_k or 'off'} repetition_penalty={rep} "
-                f"max_new_tokens={self._max_completion_length()} stop_ids={eos_ids}"
+                f"max_new_tokens={self._max_completion_length()} stop_ids={eos_ids} | "
+                f"beta={self._beta} scale_rewards={self._scale_rewards} "
+                f"dynamic_sampling={bool(getattr(self.args, 'dynamic_sampling', False))}"
             )
             self._printed_gen_config = True
 
@@ -389,29 +436,87 @@ class GRPOTrainer(Trainer):
         return input_ids, attn, cmask
 
     # ------------------------------------------------------------------
-    # Token-level helpers (row-wise to keep the 152k-vocab logits small in VRAM)
+    # Forward helpers (row-wise to keep the 152k-vocab logits small in VRAM)
     # ------------------------------------------------------------------
+    def _tail_logits(self, model, input_ids, attn, keep: int):
+        """Logits for the last `keep` positions only. Falls back to slicing full logits."""
+        if self._logits_to_keep_ok is not False:
+            try:
+                out = model(input_ids=input_ids, attention_mask=attn, use_cache=False,
+                            logits_to_keep=keep)
+                logits = out.logits
+                self._logits_to_keep_ok = logits.shape[1] == keep
+                return logits if logits.shape[1] == keep else logits[:, -keep:, :]
+            except TypeError:
+                self._logits_to_keep_ok = False
+        out = model(input_ids=input_ids, attention_mask=attn, use_cache=False)
+        return out.logits[:, -keep:, :]
+
     @staticmethod
-    def _token_logps(logits, input_ids, temperature: float = 1.0):
-        """log p(input_ids[t+1] | <=t) at the given temperature. Shape [B, L-1]."""
-        shift_logits = logits[:, :-1, :]
-        shift_labels = input_ids[:, 1:]
+    def _split_lm(model):
+        """(backbone, lm_head), so the vocab projection can run in chunks.
+        With PEFT, LoRA lives inside the backbone's Linear modules, so it is still applied."""
+        m = model.get_base_model() if hasattr(model, "get_base_model") else model
+        body = getattr(m, "model", None)
+        head = m.get_output_embeddings() if hasattr(m, "get_output_embeddings") else None
+        return (body, head) if (body is not None and head is not None) else (None, None)
+
+    def _completion_logps(self, model, input_ids, attn, start, targets, need_entropy):
+        """
+        Per-token log-probs [B, K-1] for targets = input_ids[:, start+1:], plus optional entropy.
+        Never builds the full [B, K, 152k] logits: lm_head runs on `logit_chunk` positions at a
+        time and each chunk is checkpointed, so only one chunk of fp32 logits is alive at once.
+        """
+        temp = float(self.args.temperature)
+        chunk = max(int(getattr(self.args, "logit_chunk", 64) or 64), 1)
+        body, head = self._split_lm(model)
+
+        if body is None:  # unknown architecture: old path
+            keep = input_ids.shape[1] - start
+            logits = self._tail_logits(model, input_ids, attn, keep)
+            lp = self._token_logps(logits, targets, temperature=temp)
+            ent = self._token_entropy(logits, temperature=temp) if need_entropy else None
+            return lp, ent
+
+        with self.accelerator.autocast():
+            h = body(input_ids=input_ids, attention_mask=attn, use_cache=False).last_hidden_state
+        h = h[:, start:-1]  # hidden state at position t predicts token t+1
+
+        def chunk_logp(hs, ts):
+            logits = head(hs).float() / temp
+            return logits.gather(-1, ts.unsqueeze(-1)).squeeze(-1) - torch.logsumexp(logits, dim=-1)
+
+        lps, ents = [], []
+        for s in range(0, h.shape[1], chunk):
+            hs, ts = h[:, s:s + chunk], targets[:, s:s + chunk]
+            if torch.is_grad_enabled():
+                lps.append(checkpoint(chunk_logp, hs, ts, use_reentrant=False))
+            else:
+                lps.append(chunk_logp(hs, ts))
+            if need_entropy:
+                with torch.no_grad():
+                    lg = F.log_softmax(head(hs.detach()).float() / temp, dim=-1)
+                    ents.append(-(lg.exp() * lg).sum(-1))
+        return torch.cat(lps, 1), (torch.cat(ents, 1) if need_entropy else None)
+
+    @staticmethod
+    def _token_logps(logits, targets, temperature: float = 1.0):
+        """logits [B, K, V] at positions s..L-1, targets [B, K-1] = tokens s+1..L-1."""
         rows = []
-        for i in range(shift_logits.shape[0]):
-            scaled = shift_logits[i].float() / temperature
+        for i in range(logits.shape[0]):
+            scaled = logits[i, :-1].float() / temperature
             lse = torch.logsumexp(scaled, dim=-1)
-            tgt = scaled.gather(-1, shift_labels[i].unsqueeze(-1)).squeeze(-1)
+            tgt = scaled.gather(-1, targets[i].unsqueeze(-1)).squeeze(-1)
             rows.append(tgt - lse)
         return torch.stack(rows, dim=0)
 
     @staticmethod
     @torch.no_grad()
     def _token_entropy(logits, temperature: float = 1.0):
-        """Per-token entropy of the (temperature-scaled) distribution. Shape [B, L-1]."""
-        shift_logits = logits[:, :-1, :]
+        """Per-token entropy of the (temperature-scaled) distribution. Shape [B, K-1]."""
         rows = []
-        for i in range(shift_logits.shape[0]):
-            log_probs = F.log_softmax(shift_logits[i].float() / temperature, dim=-1)
+        for i in range(logits.shape[0]):
+            log_probs = F.log_softmax(logits[i, :-1].float() / temperature, dim=-1)
             rows.append(-(log_probs.exp() * log_probs).sum(-1))
         return torch.stack(rows, dim=0)
 
@@ -419,6 +524,7 @@ class GRPOTrainer(Trainer):
     # Rewards and advantages
     # ------------------------------------------------------------------
     def _compute_rewards(self, flat_prompts, cids_list, **kwargs):
+        """Returns (weighted rewards list, per-function metrics dict)."""
         proc = self.processing_class
         completions = [proc.decode(c, skip_special_tokens=True) for c in cids_list]
         cids = [c.tolist() for c in cids_list]
@@ -436,25 +542,24 @@ class GRPOTrainer(Trainer):
 
         weights = getattr(self.args, "reward_weights", None) or [1.0] * len(self.reward_funcs)
 
-        self._last_func_metrics = {}
+        func_metrics = {}
         for rf, scores in zip(self.reward_funcs, all_scores):
             name = getattr(rf, "__name__", "reward_fn")
             t = torch.tensor(scores, dtype=torch.float32)
-            self._last_func_metrics[f"rewards/{name}/mean"] = t.mean()
-            self._last_func_metrics[f"rewards/{name}/std"] = t.std() if n > 1 else torch.tensor(0.0)
+            func_metrics[f"rewards/{name}/mean"] = t.mean()
+            func_metrics[f"rewards/{name}/std"] = t.std() if n > 1 else torch.tensor(0.0)
 
-        return [float(sum(w * s for w, s in zip(weights, row))) for row in zip(*all_scores)]
+        combined = [float(sum(w * s for w, s in zip(weights, row))) for row in zip(*all_scores)]
+        return combined, func_metrics
 
-    def _group_advantages(self, rewards):
-        G = int(self.args.num_generations)
-        if len(rewards) % G != 0:
-            raise ValueError(f"{len(rewards)} rewards not divisible by num_generations={G}.")
-        r = torch.tensor(rewards, dtype=torch.float32).view(-1, G)
-        mean = r.mean(1, keepdim=True)
-        std = r.std(1, keepdim=True)  # unbiased, same as TRL
-        self._last_reward_std = std.mean()
-        self._last_frac_zero_std = (std.squeeze(-1) < 1e-6).float().mean()
-        return ((r - mean) / (std + 1e-4)).view(-1)  # identical rewards give advantage 0
+    def _advantages(self, r):
+        """r: [num_groups, G] rewards -> flat advantages [num_groups * G]."""
+        adv = r - r.mean(1, keepdim=True)
+        if self._scale_rewards == "group":
+            adv = adv / (r.std(1, keepdim=True) + 1e-4)   # unbiased, same as TRL
+        elif self._scale_rewards == "batch":
+            adv = adv / (r.std() + 1e-4)
+        return adv.view(-1)  # identical rewards in a group give advantage 0
 
     # ------------------------------------------------------------------
     # Core GRPO step
@@ -464,76 +569,114 @@ class GRPOTrainer(Trainer):
         G = int(args.num_generations)
         temp = float(args.temperature)
         device = model.device
+        P = len(prompts)
+        dynamic = bool(getattr(args, "dynamic_sampling", False)) and self.train_dataset is not None
+        max_rounds = max(int(getattr(args, "max_resample_rounds", 0) or 0), 0)
 
-        # 1. sample
-        flat_prompts, pids, cids, truncated = self._sample_completions(model, prompts)
+        # 1-3. sample, score, and (optionally) keep only groups with reward variance
+        kept = []      # (prompt_ids[G], completion_ids[G], truncated[G], rewards[G])
+        first = None   # metrics of the FIRST round only: unbiased view of the policy
+        rounds = 0
+        cur_prompts, cur_extra = prompts, extra_kwargs
+        while True:
+            flat_prompts, pids, cids, truncated = self._sample_completions(model, cur_prompts)
+            flat_extra = {k: [v for v in vals for _ in range(G)] for k, vals in cur_extra.items()}
+            rewards, func_metrics = self._compute_rewards(flat_prompts, cids, **flat_extra)
+            r = torch.tensor(rewards, dtype=torch.float32).view(-1, G)
+            std = r.std(1)
+            if first is None:
+                first = {
+                    "reward": r.mean(),
+                    "reward_std": std.mean(),
+                    "frac_reward_zero_std": (std < 1e-6).float().mean(),
+                    "completions/mean_length": torch.tensor([float(len(c)) for c in cids]).mean(),
+                    "completions/clipped_ratio": torch.tensor(float(sum(truncated)) / max(len(truncated), 1)),
+                    **func_metrics,
+                }
+            for gi in range(r.shape[0]):
+                if dynamic and std[gi] < 1e-6:
+                    continue
+                sl = slice(gi * G, (gi + 1) * G)
+                kept.append((pids[sl], cids[sl], truncated[sl], rewards[sl]))
+            rounds += 1
+            need = P - len(kept)
+            if not dynamic or need <= 0 or rounds > max_rounds:
+                break
+            cur_prompts, cur_extra = self._draw_prompts(need)
+        kept = kept[:P]
+
+        metrics = dict(first)
+        metrics["dyn/kept_groups_frac"] = torch.tensor(len(kept) / max(P, 1))
+        metrics["dyn/sampling_rounds"] = torch.tensor(float(rounds))
+
+        if not kept:
+            # Nothing to learn from in this micro-step: contribute an exact zero gradient.
+            loss = torch.zeros((), device=device, requires_grad=True) * 1.0
+            metrics["loss"] = loss.detach()
+            self._accumulate_metrics(metrics)
+            return {"loss": loss, "metrics": metrics}
+
+        pids = [p for g in kept for p in g[0]]
+        cids = [c for g in kept for c in g[1]]
+        trunc = [t for g in kept for t in g[2]]
+        r_kept = torch.tensor([x for g in kept for x in g[3]], dtype=torch.float32).view(-1, G)
+        adv_tok = self._advantages(r_kept).to(device).unsqueeze(1)
+
         input_ids, attn, cmask = self._build_training_batch(pids, cids)
         input_ids, attn, cmask = input_ids.to(device), attn.to(device), cmask.to(device)
 
-        flat_extra = {k: [v for v in vals for _ in range(G)] for k, vals in extra_kwargs.items()}
+        # Only completion positions matter: keep logits from (shortest prompt - 1) onward.
+        L = input_ids.shape[1]
+        keep = L - min(int(p.shape[0]) for p in pids) + 1
+        start = L - keep
+        targets = input_ids[:, start + 1:]
+        mask = cmask[:, start + 1:].float()
+        if bool(getattr(args, "mask_truncated_completions", False)):
+            mask = mask * torch.tensor([0.0 if t else 1.0 for t in trunc], device=device).unsqueeze(1)
+        denom = mask.sum().clamp(min=1.0)
 
-        # logps[t] predicts token t+1, so the mask is shifted by one
-        shift_mask = cmask[:, 1:].float()
-        denom = shift_mask.sum().clamp(min=1.0)
+        # 4. policy forward (old == cur on-policy, so one pass is enough)
+        cur_logps, ent_tok = self._completion_logps(model, input_ids, attn, start, targets,
+                                                    need_entropy=True)
+        entropy = (ent_tok * mask).sum() / denom
 
-        # 2. policy forward (old == cur on-policy, so one pass is enough)
-        out = model(input_ids=input_ids, attention_mask=attn, use_cache=False)
-        cur_logps = self._token_logps(out.logits, input_ids, temperature=temp)
-        old_logps = cur_logps.detach()
-        entropy = (self._token_entropy(out.logits, temperature=temp) * shift_mask).sum() / denom
-        del out  # free policy logits before the reference pass
-
-        # 3. reference forward
+        # 5. reference forward, only if the KL term is actually used
         ref_logps = None
-        if self.ref_model is not None:
+        if self._beta > 0.0:
             with torch.no_grad():
-                ref_out = self.ref_model(input_ids=input_ids, attention_mask=attn, use_cache=False)
-                ref_logps = self._token_logps(ref_out.logits, input_ids, temperature=temp)
-                del ref_out
-        elif self._is_peft and hasattr(model, "disable_adapter"):
-            with model.disable_adapter(), torch.no_grad():
-                ref_out = model(input_ids=input_ids, attention_mask=attn, use_cache=False)
-                ref_logps = self._token_logps(ref_out.logits, input_ids, temperature=temp)
-                del ref_out
+                if self.ref_model is not None:
+                    ref_logps, _ = self._completion_logps(self.ref_model, input_ids, attn,
+                                                          start, targets, False)
+                elif self._is_peft and hasattr(model, "disable_adapter"):
+                    with model.disable_adapter():
+                        ref_logps, _ = self._completion_logps(model, input_ids, attn,
+                                                              start, targets, False)
 
+        # ratio == 1 on-policy, but its gradient is the policy gradient
+        old_logps = cur_logps.detach()
         ratio = torch.exp(cur_logps - old_logps)
         if ref_logps is not None:
             d = ref_logps - cur_logps
-            kl_tok = torch.exp(d) - d - 1.0
+            kl_tok = torch.exp(d) - d - 1.0          # k3 estimator, same as TRL
         else:
             kl_tok = torch.zeros_like(cur_logps)
 
-        # 4. rewards and advantages
-        rewards = self._compute_rewards(flat_prompts, cids, **flat_extra)
-        adv_tok = self._group_advantages(rewards).to(device).unsqueeze(1)
-
-        # 5. loss, normalized by total completion tokens (TRL bnpo/dapo)
+        # 6. loss, normalized by total completion tokens in the micro-batch (TRL bnpo)
         eps = float(_first_attr(args, ("epsilon", "epsilon_low"), 0.2) or 0.2)
         surr1 = ratio * adv_tok
         surr2 = torch.clamp(ratio, 1.0 - eps, 1.0 + eps) * adv_tok
-        pg_loss = -(torch.min(surr1, surr2) * shift_mask).sum() / denom
-        kl_loss = (kl_tok * shift_mask).sum() / denom
-        beta = float(getattr(args, "beta", 0.0) or 0.0)
-        loss = pg_loss + beta * kl_loss
+        pg_loss = -(torch.min(surr1, surr2) * mask).sum() / denom
+        kl_loss = (kl_tok * mask).sum() / denom
+        loss = pg_loss + self._beta * kl_loss
 
-        # 6. metrics (names match TRL where possible)
-        clip_frac = (((ratio - 1.0).abs() > eps).float() * shift_mask).sum() / denom
-        metrics = {
+        # 7. metrics (names match TRL where possible)
+        clip_frac = (((ratio - 1.0).abs() > eps).float() * mask).sum() / denom
+        metrics.update({
             "loss": loss.detach(),
-            "reward": torch.tensor(rewards, dtype=torch.float32).mean(),
-            "reward_std": self._last_reward_std,
-            "frac_reward_zero_std": self._last_frac_zero_std,
-            "kl": kl_loss.detach(),
+            "kl": kl_loss.detach() if ref_logps is not None else torch.tensor(float("nan")),
             "entropy": entropy.detach(),
             "clip_ratio": clip_frac.detach(),
-            "completions/mean_length": cmask.sum(1).float().mean(),
-            "completions/clipped_ratio": torch.tensor(float(sum(truncated)) / max(len(truncated), 1)),
-            **self._last_func_metrics,
-        }
-        pm = self._pending_metrics
-        for k, v in metrics.items():
-            val = float(v.item()) if hasattr(v, "item") else float(v)
-            pm["sums"][k] = pm["sums"].get(k, 0.0) + val
-        pm["count"] += 1
-
+            "adv_abs_mean": adv_tok.abs().mean().detach(),
+        })
+        self._accumulate_metrics(metrics)
         return {"loss": loss, "metrics": metrics}
