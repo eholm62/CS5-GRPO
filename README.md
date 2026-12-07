@@ -15,8 +15,8 @@ Because the `GRPOTrainer` from `grpo.py` closely matches the interface for the `
     - Depending on your hardware and whether you want to run on CPU or GPU or a combination, you may need to adjust 
     certain environment variables, such as CUDA_VISIBLE_DEVICES for example. You also need to install the correct version of torch for your hardware.
     - Any reward logs, weights, or other training data are by default set to be ignored by git
-  - After running train_grpo.py, you can display a plot of the logged reward over time with 
-  `.venv/bin/python3 show_reward_plot.py reward_log.jsonl`
+  - After running train_grpo.py, you can display a plot of the logged reward or accuracy over time with 
+  `.venv/bin/python3 show_plot.py --log_file reward_log.jsonl --statistic [reward|accuracy]`
   - To run any of the 3 tests for grpo.py use `.venv/bin/python3 [test file name]`
 
 
@@ -29,7 +29,7 @@ Because the `GRPOTrainer` from `grpo.py` closely matches the interface for the `
     - Accelerate
     - Install deps. with `.venv/bin/pip install numpy transformers datasets accelerate`
       - PyTorch installation outlined below
-  - For `show_reward_plot.py`
+  - For `show_plot.py`
     - Pandas
     - Matplotlib
       - You may also need to install a GUI backend, PyQt6 for example, if you run into issues
