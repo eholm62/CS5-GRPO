@@ -82,6 +82,7 @@ class GRPOTrainer(Trainer):
         self.preprocess_logits_for_metrics = preprocess_logits_for_metrics
         self._pending_metrics: dict = {"sums": {}, "count": 0}
         self._last_reward_std = torch.tensor(0.0)
+        self._last_clipped_ratio = 0.0
 
         if args is not None:
             args.remove_unused_columns = False
@@ -387,6 +388,7 @@ class GRPOTrainer(Trainer):
             if eos_ids_list
             else None
         )
+        n_truncated = 0
         row = 0
         for i, p in enumerate(prompts):
             for _ in range(G):
@@ -395,15 +397,20 @@ class GRPOTrainer(Trainer):
 
                 completion = out[row, L_pad:]
                 # Trim at the first occurrence of ANY valid EOS token ID
+                truncated = True
                 if eos_tensor is not None:
                     eos_positions = torch.isin(completion, eos_tensor).nonzero(
                         as_tuple=True
                     )[0]
                     if len(eos_positions) > 0:
                         completion = completion[: eos_positions[0].item() + 1]
+                        truncated = False
+                n_truncated += int(truncated)
                 cids_list.append(completion.cpu())
                 row += 1
 
+        # Fraction of completions that hit max_completion_length without EOS
+        self._last_clipped_ratio = n_truncated / max(len(cids_list), 1)
         return flat_prompts, pids_list, cids_list
 
 
@@ -636,6 +643,9 @@ class GRPOTrainer(Trainer):
             "entropy": entropy.detach(),
             "clip_ratio": clip_frac.detach(),
             "completion_length": comp_len.detach(),
+            # TRL-style names (read by train_grpo.RewardLoggerCallback / analyze_run.py)
+            "completions/mean_length": comp_len.detach(),
+            "completions/clipped_ratio": torch.tensor(float(self._last_clipped_ratio)),
             **getattr(self, "_last_func_metrics", {}),
         }
 

@@ -1,6 +1,7 @@
 .venv
 __pycache__
 *reward_log.jsonl
+*samples_log.jsonl
 *ckpt
 *reward_curve.png
 *grpo_checkpoints
