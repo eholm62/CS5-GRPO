@@ -1,0 +1,501 @@
+prompt,text_used,letter_used
+Count the number of times 'd' appears in the following text: 'sed do eiusmod tempor incididunt ut labore et dolore magna',sed do eiusmod tempor incididunt ut labore et dolore magna,d
+How many times does the letter 't' appear in this text: 'TTT TTTTTTT TT'?,TTT TTTTTTT TT,t
+Count every occurrence of 'w' in the text: 'WheN wintErr WiNdS',WheN wintErr WiNdS,w
+Find the number of 'i' characters in: 'dIgNISSimos DucimuS QUI blaNDitIIS pRAESentIUm',dIgNISSimos DucimuS QUI blaNDitIIS pRAESentIUm,i
+"Count the number of times 'q' appears in the following text: 'est, qui dolorem ipsum quia dolor sit amet,'","est, qui dolorem ipsum quia dolor sit amet,",q
+How many times does the letter 'l' appear in this text: 'PIVOTS BETWEEN DISTANT KEYS.'?,PIVOTS BETWEEN DISTANT KEYS.,l
+Count every occurrence of 't' in the text: 'the sky above the port',the sky above the port,t
+Find the number of 'c' characters in: 'ccccc ccccc ccc ccc cccc',ccccc ccccc ccc ccc cccc,c
+Count the number of times 'h' appears in the following text: 'Triphosphate Through Oxidative Phosphorylatoin',Triphosphate Through Oxidative Phosphorylatoin,h
+How many times does the letter 'v' appear in this text: 'ev vvgvm vvvvvv sv'?,ev vvgvm vvvvvv sv,v
+Count every occurrence of 'd' in the text: 'models predict the next token given all preceding context',models predict the next token given all preceding context,d
+Find the number of 'l' characters in: 'OnE Of the mOsT DIsTinguisHed oF',OnE Of the mOsT DIsTinguisHed oF,l
+Count the number of times 'g' appears in the following text: 'joggers jauntily jump across jagged juniper logs',joggers jauntily jump across jagged juniper logs,g
+How many times does the letter 'e' appear in this text: 'always check the weather forecast before hiking up'?,always check the weather forecast before hiking up,e
+Count every occurrence of 'p' in the text: 'hoPPER pionEErEd MaChInE-iNDEPEdnenT ProGRAMmiNG laNGuAgEs',hoPPER pionEErEd MaChInE-iNDEPEdnenT ProGRAMmiNG laNGuAgEs,p
+Find the number of 'g' characters in: 'architeccto beatae vitae',architeccto beatae vitae,g
+"Count the number of times 'i' appears in the following text: 'thE bOLd, yeT pAtiENce'","thE bOLd, yeT pAtiENce",i
+How many times does the letter 'd' appear in this text: 'Sed Do Eiusmod Tempor Incididunt Ut Labore Et Dolore Mana'?,Sed Do Eiusmod Tempor Incididunt Ut Labore Et Dolore Mana,d
+Count every occurrence of 'h' in the text: 'h h rhh mshhh hh',h h rhh mshhh hh,h
+Find the number of 'x' characters in: 'Xx x X',Xx x X,x
+Count the number of times 'a' appears in the following text: 'Amazon rainforest produces a vast share of South America's',Amazon rainforest produces a vast share of South America's,a
+"How many times does the letter 'r' appear in this text: 'her sister on the bank, and of having nothing to'?","her sister on the bank, and of having nothing to",r
+"Count every occurrence of 'e' in the text: 'In PosSEssIOn of a goOD fortUne, must Be'","In PosSEssIOn of a goOD fortUne, must Be",e
+"Find the number of 's' characters in: 'equal, but'","equal, but",s
+Count the number of times 'h' appears in the following text: 'Hrhhhhb Chhhk Hhthh J Dpbhhc',Hrhhhhb Chhhk Hhthh J Dpbhhc,h
+"How many times does the letter 'u' appear in this text: 'two in the bush, and a stitch in'?","two in the bush, and a stitch in",u
+Count every occurrence of 'c' in the text: 'and distance of nectar sources through waggle daances.',and distance of nectar sources through waggle daances.,c
+Find the number of 'g' characters in: 'UGBG GQGIGG O G',UGBG GQGIGG O G,g
+"Count the number of times 'm' appears in the following text: 'acCuSantium doLoREmQUE lAudaNTiUm, toTam reM APEerIam.'","acCuSantium doLoREmQUE lAudaNTiUm, toTam reM APEerIam.",m
+"How many times does the letter 'u' appear in this text: 'sit aspernatur aut odit aut fugit, sed quia consequuntur'?","sit aspernatur aut odit aut fugit, sed quia consequuntur",u
+Count every occurrence of 'j' in the text: 'joggers jauntily jump aacross jagged juniper logs',joggers jauntily jump aacross jagged juniper logs,j
+"Find the number of 'k' characters in: 'major, known'","major, known",k
+Count the number of times 'o' appears in the following text: 'minor add chroatic color to major key progressions.',minor add chroatic color to major key progressions.,o
+How many times does the letter 'w' appear in this text: 'winter winds blow'?,winter winds blow,w
+Count every occurrence of 'n' in the text: 'The loweReD',The loweReD,n
+Find the number of 'c' characters in: 'cCcC C Cccccc c',cCcC C Cccccc c,c
+"Count the number of times 'f' appears in the following text: 'FearLEsS, anD THERefoRE POwerfUl. NotHiNg IS So pAInfUL'","FearLEsS, anD THERefoRE POwerfUl. NotHiNg IS So pAInfUL",f
+How many times does the letter 'z' appear in this text: 'MISTAKE TO THEORIZE'?,MISTAKE TO THEORIZE,z
+Count every occurrence of 'h' in the text: 'terns Navigate Tens oF ThOuSndS oF',terns Navigate Tens oF ThOuSndS oF,h
+Find the number of 'o' characters in: 'minor add chromatic color to major key progressions.',minor add chromatic color to major key progressions.,o
+"Count the number of times 'u' appears in the following text: 'asPErNNATuR aut oDIT aUt FuGiT, Sed QUIa CONseqUuntUr'","asPErNNATuR aut oDIT aUt FuGiT, Sed QUIa CONseqUuntUr",u
+"How many times does the letter 's' appear in this text: 'plates drift slowly across the viscous asthenosphere,'?","plates drift slowly across the viscous asthenosphere,",s
+Count every occurrence of 'y' in the text: 'GET VERY TIRED OF SITTING BY HER SISTER',GET VERY TIRED OF SITTING BY HER SISTER,y
+"Find the number of 'e' characters in: 'cat, but satisfaction'","cat, but satisfaction",e
+Count the number of times 'v' appears in the following text: 'expectations by moving from dominant',expectations by moving from dominant,v
+How many times does the letter 'j' appear in this text: 'jAggED jUnIpeR'?,jAggED jUnIpeR,j
+Count every occurrence of 'p' in the text: 'pppppp p pppppp',pppppp p pppppp,p
+Find the number of 'p' characters in: 'gRacE HOppER PioneEred MAChinE-iNDepEnDent pROgrAMMing',gRacE HOppER PioneEred MAChinE-iNDepEnDent pROgrAMMing,p
+Count the number of times 'j' appears in the following text: 'jakjjj',jakjjj,j
+How many times does the letter 'm' appear in this text: 'mmmm mdmmm amf mmmmzmx jm mm m m'?,mmmm mdmmm amf mmmmzmx jm mm m m,m
+"Count every occurrence of 'e' in the text: 'porro quisqum est,'","porro quisqum est,",e
+"Find the number of 'y' characters in: 'the world you flly, like a tea-tray in the'","the world you flly, like a tea-tray in the",y
+Count the number of times 'o' appears in the following text: 'compare thee to a summer's',compare thee to a summer's,o
+How many times does the letter 's' appear in this text: 'At Vero Eos Et Accusamus Et Iusto Odio Dignissimos'?,At Vero Eos Et Accusamus Et Iusto Odio Dignissimos,s
+Count every occurrence of 'p' in the text: 'bip vqp jpp py p p',bip vqp jpp py p p,p
+"Find the number of 'y' characters in: 'Yelow Wood, And Sorry I'","Yelow Wood, And Sorry I",y
+Count the number of times 'v' appears in the following text: 'OCtaves are gEneRally aoviDeD in Four-PARt',OCtaves are gEneRally aoviDeD in Four-PARt,v
+How many times does the letter 'p' appear in this text: 'grace hopepr pioneered machine-independent programming'?,grace hopepr pioneered machine-independent programming,p
+Count every occurrence of 'p' in the text: 'pppnpgs pp ppppnp p',pppnpgs pp ppppnp p,p
+Find the number of 'v' characters in: 'jauntily jumP aCROsS jAgged jUNIpeR loSg IN',jauntily jumP aCROsS jAgged jUNIpeR loSg IN,v
+Count the number of times 'j' appears in the following text: 'j j jjjj j jjmznjj j',j j jjjj j jjmznjj j,j
+How many times does the letter 'k' appear in this text: 'kkkkkkk'?,kkkkkkk,k
+Count every occurrence of 'n' in the text: 'between france and spain across the iberian peninsula.',between france and spain across the iberian peninsula.,n
+Find the number of 'v' characters in: 'velvet violets thrive',velvet violets thrive,v
+Count the number of times 'g' appears in the following text: 'ggggggg k r',ggggggg k r,g
+"How many times does the letter 'y' appear in this text: 'to say that they were perfectly normal, thank you very'?","to say that they were perfectly normal, thank you very",y
+"Count every occurrence of 'o' in the text: 'A GOOD FORTUNE,'","A GOOD FORTUNE,",o
+Find the number of 'h' characters in: 'machu picchu sits high in the peruvian andes above the',machu picchu sits high in the peruvian andes above the,h
+Count the number of times 'h' appears in the following text: 'Hh Hhhh Hh Hhhhhhh Hh',Hh Hhhh Hh Hhhhhhh Hh,h
+"How many times does the letter 'z' appear in this text: 'downtown chicago buzzes with jzaz clubs, museums,'?","downtown chicago buzzes with jzaz clubs, museums,",z
+Count every occurrence of 'j' in the text: 'joggers jauntily jump across',joggers jauntily jump across,j
+Find the number of 'a' characters in: 'ACCELERATES CONVERGENCE',ACCELERATES CONVERGENCE,a
+Count the number of times 'p' appears in the following text: 'expressive syntax perplexes orthodox lexiocgraphers.',expressive syntax perplexes orthodox lexiocgraphers.,p
+How many times does the letter 'u' appear in this text: 'ipsa quea ab illo inventore veritatis et quasi'?,ipsa quea ab illo inventore veritatis et quasi,u
+Count every occurrence of 'o' in the text: 'SEQuEnces tokEN BY tOken usInG cachED kEy-VAlue',SEQuEnces tokEN BY tOken usInG cachED kEy-VAlue,o
+Find the number of 'g' characters in: 'Language Models Predict The Next Token Given All Preceding',Language Models Predict The Next Token Given All Preceding,g
+Count the number of times 'b' appears in the following text: 'subword vocabulary units for',subword vocabulary units for,b
+How many times does the letter 'e' appear in this text: 'autem vel eum iure reprehednerit qui in ea voluptate'?,autem vel eum iure reprehednerit qui in ea voluptate,e
+Count every occurrence of 'v' in the text: 'VelvET violETS thRiVe',VelvET violETS thRiVe,v
+Find the number of 'p' characters in: 'EXPRESSIVE SYNTAX PERPLEXES',EXPRESSIVE SYNTAX PERPLEXES,p
+Count the number of times 'k' appears in the following text: 'kayakers skillfully',kayakers skillfully,k
+How many times does the letter 'l' appear in this text: 'expel magnetic flux fields completely when cooled below'?,expel magnetic flux fields completely when cooled below,l
+Count every occurrence of 'n' in the text: 'counterpoint balances independent melodic lines',counterpoint balances independent melodic lines,n
+Find the number of 'c' characters in: 'laboris nisi ut aliquip ex ea commodo consequat.',laboris nisi ut aliquip ex ea commodo consequat.,c
+"Count the number of times 'f' appears in the following text: 'for I am fearless, and therefore powerful. Nothig'","for I am fearless, and therefore powerful. Nothig",f
+"How many times does the letter 'q' appear in this text: 'nesciunt, neuqe porro quisquam est, qui'?","nesciunt, neuqe porro quisquam est, qui",q
+Count every occurrence of 'x' in the text: 'COMPLEX CONVEX MIRRORS REFRACT',COMPLEX CONVEX MIRRORS REFRACT,x
+Find the number of 'v' characters in: 'vv vvvvvvv v',vv vvvvvvv v,v
+Count the number of times 't' appears in the following text: 'veRiTaTIS eT quASI ARcHITEcTo BeaTAe VItae diCTA Sunt',veRiTaTIS eT quASI ARcHITEcTo BeaTAe VItae diCTA Sunt,t
+How many times does the letter 'l' appear in this text: 'voluptate velit esse cillum dolore eu fugiat nlla'?,voluptate velit esse cillum dolore eu fugiat nlla,l
+Count every occurrence of 's' in the text: 'suspensions create expressive dissonance',suspensions create expressive dissonance,s
+"Find the number of 't' characters in: 'Be, or nOt To bE, tHAT IS THE quEstIon: WheTHER'","Be, or nOt To bE, tHAT IS THE quEstIon: WheTHER",t
+"Count the number of times 'd' appears in the following text: 'Elit, Sed Do Eiussmod Tempor Incididunt Ut Labore Et Dolore'","Elit, Sed Do Eiussmod Tempor Incididunt Ut Labore Et Dolore",d
+How many times does the letter 'j' appear in this text: 'rjjtn njjj jj j j'?,rjjtn njjj jj j j,j
+Count every occurrence of 'h' in the text: 'triphosphate through oxidative phosphorylation across',triphosphate through oxidative phosphorylation across,h
+Find the number of 'f' characters in: 'jACkdawS lOVe my BiG sPhinX Of QuARTZ AnD',jACkdawS lOVe my BiG sPhinX Of QuARTZ AnD,f
+Count the number of times 'x' appears in the following text: 'NUMERALS INDICATE',NUMERALS INDICATE,x
+How many times does the letter 'l' appear in this text: 'lllllll l'?,lllllll l,l
+Count every occurrence of 'r' in the text: 'iS brEWed bY fOrcInG PressuRiZED hot WATeR tHrOUgh finelY',iS brEWed bY fOrcInG PressuRiZED hot WATeR tHrOUgh finelY,r
+Find the number of 'e' characters in: 'eaque ipsa quae ab illo inventore veritatis et',eaque ipsa quae ab illo inventore veritatis et,e
+Count the number of times 'g' appears in the following text: 'g g d dgdgs ahgkgg ggglggg',g g d dgdgs ahgkgg ggglggg,g
+How many times does the letter 'v' appear in this text: 'violets thrive above volcanic'?,violets thrive above volcanic,v
+Count every occurrence of 'w' in the text: 'Passing Tones And Neighbor',Passing Tones And Neighbor,w
+"Find the number of 'u' characters in: 'illUM qUi DoLoreM Eum fUgiat Quo VOluPTaS Nulla PArIatUR,'","illUM qUi DoLoreM Eum fUgiat Quo VOluPTaS Nulla PArIatUR,",u
+Count the number of times 'd' appears in the following text: 'sed do eiusmod tempor incididunt ut labore et dolore',sed do eiusmod tempor incididunt ut labore et dolore,d
+"How many times does the letter 'o' appear in this text: 'possession of a good fortune, must be in want of'?","possession of a good fortune, must be in want of",o
+Count every occurrence of 'a' in the text: 'check the weather forecast before hiking',check the weather forecast before hiking,a
+Find the number of 'u' characters in: 'uuU UuUuuu uu u U U',uuU UuUuuu uu u U U,u
+"Count the number of times 'f' appears in the following text: 'FeArLEsS, AND theREForE POWerFul. nOTHing Is sO paInfuL'","FeArLEsS, AND theREForE POWerFul. nOTHing Is sO paInfuL",f
+How many times does the letter 'e' appear in this text: 'fields completely when cooled below critical temperatures.'?,fields completely when cooled below critical temperatures.,e
+"Count every occurrence of 'q' in the text: 'nEque porro QUIsquaM EsT, qUi DOLORem ipSuM quia'","nEque porro QUIsquaM EsT, qUi DOLORem ipSuM quia",q
+"Find the number of 'm' characters in: 'volupptatem accusantium doloremque laudantium, totam rem'","volupptatem accusantium doloremque laudantium, totam rem",m
+Count the number of times 'r' appears in the following text: 'data parallelism synchronizes parameter gradients across',data parallelism synchronizes parameter gradients across,r
+How many times does the letter 'c' appear in this text: 'c c cCC C C'?,c c cCC C C,c
+Count every occurrence of 'l' in the text: 'My Family Is One Of The Most',My Family Is One Of The Most,l
+Find the number of 'j' characters in: 'across jagged juniper',across jagged juniper,j
+"Count the number of times 'y' appears in the following text: 'say that they were perfectly normal, thaank you very'","say that they were perfectly normal, thaank you very",y
+How many times does the letter 'w' appear in this text: 'wildly across western willow woodlands.'?,wildly across western willow woodlands.,w
+Count every occurrence of 'q' in the text: 'Quirky quantum physicists frequently question opaque',Quirky quantum physicists frequently question opaque,q
+"Find the number of 'j' characters in: '41 in c major, known as the jupiter'","41 in c major, known as the jupiter",j
+Count the number of times 'w' appears in the following text: 'EXPEL MAGNETIC FLUX FIELDS COMPLETELY WHEN',EXPEL MAGNETIC FLUX FIELDS COMPLETELY WHEN,w
+How many times does the letter 'u' appear in this text: 'the five boxing wizards jump quickly through the'?,the five boxing wizards jump quickly through the,u
+Count every occurrence of 'j' in the text: 'Rzjjj',Rzjjj,j
+Find the number of 'o' characters in: 'SaXoPhonIsTs IMProvISe COmplEx sOlOs OVer RaPId CHorD',SaXoPhonIsTs IMProvISe COmplEx sOlOs OVer RaPId CHorD,o
+Count the number of times 'p' appears in the following text: 'HoppEr PioneeReD MaChiNE-IndepenDeNt PRogRAmMiNG',HoppEr PioneeReD MaChiNE-IndepenDeNt PRogRAmMiNG,p
+"How many times does the letter 'r' appear in this text: 'sphinx of black quartz, judge my vow beneath the'?","sphinx of black quartz, judge my vow beneath the",r
+Count every occurrence of 's' in the text: 'all those who wander are lost; deep roots are not',all those who wander are lost; deep roots are not,s
+Find the number of 'a' characters in: 'Ipsam Voluptatem Quia Voluptas Sit Aspernatur Aut Odit Aut',Ipsam Voluptatem Quia Voluptas Sit Aspernatur Aut Odit Aut,a
+Count the number of times 'f' appears in the following text: 'omnis iiste',omnis iiste,f
+"How many times does the letter 'a' appear in this text: 'pondered, weak and weary, over many a quaint and curious'?","pondered, weak and weary, over many a quaint and curious",a
+"Count every occurrence of 'u' in the text: 'aut odit aut fugit, sed quia consequuntur magni dolores'","aut odit aut fugit, sed quia consequuntur magni dolores",u
+Find the number of 'y' characters in: 'Love MY bIg SpHINx OF QUarTZ ANd',Love MY bIg SpHINx OF QUarTZ ANd,y
+Count the number of times 'd' appears in the following text: 'ddd ddw ddrs dxcyo dddd dmmdd fd sa r',ddd ddw ddrs dxcyo dddd dmmdd fd sa r,d
+How many times does the letter 't' appear in this text: 'jackdaws love'?,jackdaws love,t
+"Count every occurrence of 'd' in the text: 'roads diverged in a yellow wood, and sorry I could'","roads diverged in a yellow wood, and sorry I could",d
+"Find the number of 'z' characters in: 'BAzaAr VEnDors SelL dAZzLinG TOPaz,'","BAzaAr VEnDors SelL dAZzLinG TOPaz,",z
+Count the number of times 'y' appears in the following text: 'yy yy y yyyy yyyyyy yyyyy',yy yy y yyyy yyyyyy yyyyy,y
+How many times does the letter 'g' appear in this text: 'kggggwx jg g'?,kggggwx jg g,g
+Count every occurrence of 'i' in the text: 'Carve Deep',Carve Deep,i
+"Find the number of 'r' characters in: 'elit, sed do eiusmod tempor incididunt ut labore et dolore'","elit, sed do eiusmod tempor incididunt ut labore et dolore",r
+"Count the number of times 'f' appears in the following text: 'Fearless, And Therefore Powerful. Ntohing Is So Painful To'","Fearless, And Therefore Powerful. Ntohing Is So Painful To",f
+How many times does the letter 'k' appear in this text: 'Token By Tokenn Using Cached Key-Value States.'?,Token By Tokenn Using Cached Key-Value States.,k
+Count every occurrence of 'g' in the text: 'joggers jauntily jump across jagged juniper logs in',joggers jauntily jump across jagged juniper logs in,g
+Find the number of 'b' characters in: 'a vacuum is',a vacuum is,b
+Count the number of times 'd' appears in the following text: 'those who wander are lost; deep roots are not reached',those who wander are lost; deep roots are not reached,d
+How many times does the letter 'l' appear in this text: 'speak louder than words in moments of'?,speak louder than words in moments of,l
+Count every occurrence of 'i' in the text: 'alto voices must remain wihin their idiomatic vocal',alto voices must remain wihin their idiomatic vocal,i
+"Find the number of 'm' characters in: 'VOluptateM ACCUsanTIUM DOLoREmuE lAUDANTium, TotaM reM'","VOluptateM ACCUsanTIUM DOLoREmuE lAUDANTium, TotaM reM",m
+Count the number of times 'e' appears in the following text: 'Pyrenees FOrM',Pyrenees FOrM,e
+How many times does the letter 'o' appear in this text: 'Ooo Oo Ooo O'?,Ooo Oo Ooo O,o
+"Count every occurrence of 'u' in the text: 'illum qui dolorem eum fugiat quo voluptas nulla pariatur,'","illum qui dolorem eum fugiat quo voluptas nulla pariatur,",u
+Find the number of 'q' characters in: 'QQ QQQQQ Q',QQ QQQQQ Q,q
+"Count the number of times 'b' appears in the following text: 'hearts, blue copper-based blood, and remarkaable'","hearts, blue copper-based blood, and remarkaable",b
+How many times does the letter 't' appear in this text: 'Id Est Lbaorum.'?,Id Est Lbaorum.,t
+"Count every occurrence of 'u' in the text: 'horse to water, but you cannot'","horse to water, but you cannot",u
+"Find the number of 'h' characters in: 'the ground there lived a hobbit. not a nasty,'","the ground there lived a hobbit. not a nasty,",h
+Count the number of times 'r' appears in the following text: 'CHORSD FROM THE PARALLEL MINOR ADD CHROMATIC COLOR TO',CHORSD FROM THE PARALLEL MINOR ADD CHROMATIC COLOR TO,r
+How many times does the letter 'z' appear in this text: 'box with five dozen liquor jugs before the evening train'?,box with five dozen liquor jugs before the evening train,z
+Count every occurrence of 'j' in the text: 'ffiths organizes all twelve',ffiths organizes all twelve,j
+Find the number of 'q' characters in: 'normalization stabilizes hidden state dyamics across deep',normalization stabilizes hidden state dyamics across deep,q
+"Count the number of times 'z' appears in the following text: 'Sell Dazzling Topaz, Quartz, And Zircon'","Sell Dazzling Topaz, Quartz, And Zircon",z
+How many times does the letter 'j' appear in this text: 'jauntily jump across'?,jauntily jump across,j
+Count every occurrence of 'x' in the text: 'X XX',X XX,x
+Find the number of 'n' characters in: 'Passing Tones And Neighbor Notes Decorate The Underlying',Passing Tones And Neighbor Notes Decorate The Underlying,n
+Count the number of times 'e' appears in the following text: 'tERnS NAvIgaTE TENS oF THOUsaNDS Of KILOmEtERs BetweEN',tERnS NAvIgaTE TENS oF THOUsaNDS Of KILOmEtERs BetweEN,e
+"How many times does the letter 'd' appear in this text: 'elit, sed do eeiusmod tempor incididunt ut labore et dolore'?","elit, sed do eeiusmod tempor incididunt ut labore et dolore",d
+"Count every occurrence of 'z' in the text: 'jazz clus, museums, and dazzling'","jazz clus, museums, and dazzling",z
+Find the number of 'n' characters in: 'notes decorte the',notes decorte the,n
+Count the number of times 'd' appears in the following text: 'D D',D D,d
+How many times does the letter 'q' appear in this text: 'QUicKk browN'?,QUicKk browN,q
+Count every occurrence of 'n' in the text: 'machine-independent programming languages and modern',machine-independent programming languages and modern,n
+Find the number of 'k' characters in: 'kk k',kk k,k
+Count the number of times 't' appears in the following text: 'T T',T T,t
+How many times does the letter 'z' appear in this text: 'lAYer NOrMALiZaTIOn stabiLizEs'?,lAYer NOrMALiZaTIOn stabiLizEs,z
+"Count every occurrence of 'o' in the text: 'built in a day, nor was it'","built in a day, nor was it",o
+Find the number of 't' characters in: 'ttttt t tta tpttta t',ttttt t tta tpttta t,t
+Count the number of times 'r' appears in the following text: 'my famliy is one',my famliy is one,r
+"How many times does the letter 'y' appear in this text: 'THAt THEY wERE PpErfectLY nORMal, Thank You VeRy MuCh.'?","THAt THEY wERE PpErfectLY nORMal, Thank You VeRy MuCh.",y
+Count every occurrence of 'h' in the text: 'adenosine triphosphate through oxidative phosphorylation',adenosine triphosphate through oxidative phosphorylation,h
+Find the number of 'a' characters in: 'MAN's wish ON BOArd; tHey SAil WItH thE TiDE.',MAN's wish ON BOArd; tHey SAil WItH thE TiDE.,a
+"Count the number of times 'n' appears in the following text: 'universally acknowledged, that a single'","universally acknowledged, that a single",n
+How many times does the letter 'z' appear in this text: 'NORmaLIzatIon StaBILIZeS'?,NORmaLIzatIon StaBILIZeS,z
+"Count every occurrence of 'i' in the text: 'ENIMM AD mIniM VEnIAm, QuiS noSTrUd exeRcItAtioN'","ENIMM AD mIniM VEnIAm, QuiS noSTrUd exeRcItAtioN",i
+"Find the number of 'y' characters in: 'a sapiente delectus, ut aut reicienddis'","a sapiente delectus, ut aut reicienddis",y
+Count the number of times 'y' appears in the following text: 'OVER MANY A QUAINT AND CURIOUS VOLUME OF FORGOTTEN',OVER MANY A QUAINT AND CURIOUS VOLUME OF FORGOTTEN,y
+How many times does the letter 'd' appear in this text: 'EVENIET UT'?,EVENIET UT,d
+"Count every occurrence of 'u' in the text: 'aspeRnaTUR AuT oDiT AUT FuGit, sed QuiA CONseqUUNtUR Magni'","aspeRnaTUR AuT oDiT AUT FuGit, sed QuiA CONseqUUNtUR Magni",u
+"Find the number of 'l' characters in: 'Dirty, Wet Hole, Filled With The Ends'","Dirty, Wet Hole, Filled With The Ends",l
+Count the number of times 'b' appears in the following text: 'toil and trouble; Fire burn and caldron bubble.',toil and trouble; Fire burn and caldron bubble.,b
+How many times does the letter 'g' appear in this text: 'BIG SPHINX OF QUARTZ AND POLISHED GRANIE.'?,BIG SPHINX OF QUARTZ AND POLISHED GRANIE.,g
+Count every occurrence of 'v' in the text: 'frequently pivots through a shared diatonic',frequently pivots through a shared diatonic,v
+"Find the number of 'y' characters in: 'to say that they were perfectly normal, thank you'","to say that they were perfectly normal, thank you",y
+Count the number of times 'l' appears in the following text: 'complex convex mirrors refract exquisite xenon laser',complex convex mirrors refract exquisite xenon laser,l
+How many times does the letter 'o' appear in this text: 'Exquisite maximally expressive'?,Exquisite maximally expressive,o
+Count every occurrence of 'g' in the text: 'ggegg gg g gwgagg cj og',ggegg gg g gwgagg cj og,g
+Find the number of 't' characters in: 'IpsAam VOluPtATem QUIA VOlUPTaS SIT aSpERnatur aut odit aut',IpsAam VOluPtATem QUIA VOlUPTaS SIT aSpERnatur aut odit aut,t
+Count the number of times 't' appears in the following text: 'ipsam voluptatem quia voluptas sit aspernatur aut odit aut',ipsam voluptatem quia voluptas sit aspernatur aut odit aut,t
+How many times does the letter 'o' appear in this text: 'ThE IbERiAN penInSula.'?,ThE IbERiAN penInSula.,o
+"Count every occurrence of 'o' in the text: 'Acknowledged, That A Single Man'","Acknowledged, That A Single Man",o
+"Find the number of 'b' characters in: 'dOUble, dOUbLe toIl aND TrOubLe; firE burn'","dOUble, dOUbLe toIl aND TrOubLe; firE burn",b
+Count the number of times 'x' appears in the following text: 'coMpLeX COnvex miRrOrS rEfRact',coMpLeX COnvex miRrOrS rEfRact,x
+How many times does the letter 's' appear in this text: 'ITAQUE EARUM RERUM'?,ITAQUE EARUM RERUM,s
+Count every occurrence of 'j' in the text: 'jagged juniper logs',jagged juniper logs,j
+Find the number of 'p' characters in: 'HOpPER pioNeEred MaChiNe-INDEPEndEnT PrOgramminG LaNGUaGES',HOpPER pioNeEred MaChiNe-INDEPEndEnT PrOgramminG LaNGUaGES,p
+Count the number of times 'w' appears in the following text: 'how i wonder what yu're at! up above the world',how i wonder what yu're at! up above the world,w
+How many times does the letter 'u' appear in this text: 'the humaan mind as'?,the humaan mind as,u
+Count every occurrence of 't' in the text: 'inventore veritatis et quasi architecto beatae vtae dicta',inventore veritatis et quasi architecto beatae vtae dicta,t
+Find the number of 'c' characters in: 'momentum accelerates convergence across',momentum accelerates convergence across,c
+Count the number of times 'p' appears in the following text: 'A SIGNLE MAN IN POSSESSION',A SIGNLE MAN IN POSSESSION,p
+How many times does the letter 'l' appear in this text: 'magnetic flux fields completely when cooled below critical'?,magnetic flux fields completely when cooled below critical,l
+"Count every occurrence of 'f' in the text: 'fearless, and therefore powerful. noting is so painful'","fearless, and therefore powerful. noting is so painful",f
+Find the number of 'q' characters in: 'quirky quantum physicists frequently question opaque',quirky quantum physicists frequently question opaque,q
+Count the number of times 's' appears in the following text: 'chord resolves naturally to the tonic triad in root',chord resolves naturally to the tonic triad in root,s
+How many times does the letter 'm' appear in this text: 'vents support chemosynthetic ecosystems along'?,vents support chemosynthetic ecosystems along,m
+"Count every occurrence of 't' in the text: 'curiosity killed the cat, but satisfaction brought it'","curiosity killed the cat, but satisfaction brought it",t
+Find the number of 'b' characters in: 'counterpoint balances independent melodic lines according',counterpoint balances independent melodic lines according,b
+Count the number of times 'o' appears in the following text: 'TURING FORMALIZED THE FOUNDATIONAL CONCEPTS OF COMPUTATION',TURING FORMALIZED THE FOUNDATIONAL CONCEPTS OF COMPUTATION,o
+How many times does the letter 'v' appear in this text: 'violets trhive above volcanic'?,violets trhive above volcanic,v
+Count every occurrence of 'n' in the text: 'PIONEERED MACHINE-INDEPENDENT PROGRAMMING LANGAUGES AND',PIONEERED MACHINE-INDEPENDENT PROGRAMMING LANGAUGES AND,n
+"Find the number of 'c' characters in: 'Killed The Cat, But Satisfactino Brought'","Killed The Cat, But Satisfactino Brought",c
+"Count the number of times 'm' appears in the following text: 'is the use of a book, thoought alice,'","is the use of a book, thoought alice,",m
+How many times does the letter 'h' appear in this text: 'journey of a thousand miles begnis with a single decisive'?,journey of a thousand miles begnis with a single decisive,h
+Count every occurrence of 'r' in the text: 'foRcInG pREsSuRIzed HOT waTEr THroUGh fiNeLY GROund coFfee',foRcInG pREsSuRIzed HOT waTEr THroUGh fiNeLY GROund coFfee,r
+Find the number of 'j' characters in: 'joggers jauntily',joggers jauntily,j
+Count the number of times 'c' appears in the following text: 'yccccib yc cqc cnd cccsz ccc',yccccib yc cqc cnd cccsz ccc,c
+"How many times does the letter 'm' appear in this text: 'VolUPTATeM ACCUsantiuM dOlOReMque lAudantIUM, totam REM'?","VolUPTATeM ACCUsantiuM dOlOReMque lAudantIUM, totam REM",m
+"Count every occurrence of 'm' in the text: 'ACCUSATIUM DOLOREMQUE LAUDANTIUM, TOTAM REM APERIAM.'","ACCUSATIUM DOLOREMQUE LAUDANTIUM, TOTAM REM APERIAM.",m
+"Find the number of 'u' characters in: 'iLluM QUI doLorem Eum FuGiaT qUo vOlUPTAS Nulla PAriaTur,'","iLluM QUI doLorem Eum FuGiaT qUo vOlUPTAS Nulla PAriaTur,",u
+Count the number of times 'k' appears in the following text: 'kayakers skillully',kayakers skillully,k
+How many times does the letter 'z' appear in this text: 'izv ezzzzzm zjlzz z z'?,izv ezzzzzm zjlzz z z,z
+Count every occurrence of 'y' in the text: 'ALIKE; EVERY UNHAPPY FAMILY IS UNHAPPY IN ITS OWN WAY.',ALIKE; EVERY UNHAPPY FAMILY IS UNHAPPY IN ITS OWN WAY.,y
+Find the number of 'v' characters in: 'thrive above volcanic valley',thrive above volcanic valley,v
+Count the number of times 'o' appears in the following text: 'oV ookOoOs oeNgOr o i o',oV ookOoOs oeNgOr o i o,o
+How many times does the letter 'm' appear in this text: 'w dmmmm mmmm mm mm'?,w dmmmm mmmm mm mm,m
+Count every occurrence of 'c' in the text: 'balances independent melodic lines according',balances independent melodic lines according,c
+Find the number of 'g' characters in: 'ground there lived a hobbit. not a',ground there lived a hobbit. not a,g
+Count the number of times 'x' appears in the following text: 'next token given all preceding context',next token given all preceding context,x
+How many times does the letter 'b' appear in this text: 'and toruble; fire burn and caldron bubble.'?,and toruble; fire burn and caldron bubble.,b
+Count every occurrence of 'u' in the text: 'solar radiation into chemical enregy inside',solar radiation into chemical enregy inside,u
+Find the number of 'i' characters in: 'IUSTO ODIO DIGNISSIMOS DUCCIMUS QUI BLANDITIIS PRAESENTIUM',IUSTO ODIO DIGNISSIMOS DUCCIMUS QUI BLANDITIIS PRAESENTIUM,i
+"Count the number of times 't' appears in the following text: 'sint occaecat cupidatat non proident, sunt in culpa qui'","sint occaecat cupidatat non proident, sunt in culpa qui",t
+How many times does the letter 'm' appear in this text: 'AgEnTS maxiMiZE CuMuLATIve EXPectED reWArD ThrOuGh'?,AgEnTS maxiMiZE CuMuLATIve EXPectED reWArD ThrOuGh,m
+Count every occurrence of 'h' in the text: 'triPhOSphAtE ThrougH oxiDAtiVE PhosphoRYlAtIoN aCrOss',triPhOSphAtE ThrougH oxiDAtiVE PhosphoRYlAtIoN aCrOss,h
+"Find the number of 'q' characters in: 'AUt Odit auT fuGit, SeD quia CONSeQuuNTur MAGnI dOlOrEs'","AUt Odit auT fuGit, SeD quia CONSeQuuNTur MAGnI dOlOrEs",q
+Count the number of times 'd' appears in the following text: 'Crazy Fredrick bought many very exquisite opal',Crazy Fredrick bought many very exquisite opal,d
+How many times does the letter 'k' appear in this text: 'Token By Ttoken Using Cached Key-Value'?,Token By Ttoken Using Cached Key-Value,k
+Count every occurrence of 'y' in the text: 'carve deep u-shaped valleys as they advance slowly',carve deep u-shaped valleys as they advance slowly,y
+"Find the number of 'r' characters in: 'and mrs. dursley, of number four, privet drive,'","and mrs. dursley, of number four, privet drive,",r
+Count the number of times 'k' appears in the following text: 'skillfully navigate rocky',skillfully navigate rocky,k
+How many times does the letter 'n' appear in this text: 'PiOneeRed MAcHiNe-IndEpeNDENt PRogrAMMInG laNGUages aNd'?,PiOneeRed MAcHiNe-IndEpeNDENt PRogrAMMInG laNGUages aNd,n
+Count every occurrence of 'j' in the text: 'Jovial joggesr jauntily jump across',Jovial joggesr jauntily jump across,j
+"Find the number of 'u' characters in: 'Aut Odit Aut Fugit, Sed Quai Consequuntur'","Aut Odit Aut Fugit, Sed Quai Consequuntur",u
+Count the number of times 'x' appears in the following text: 'complex convex',complex convex,x
+How many times does the letter 'k' appear in this text: 'skillfully navigate rocky fjords beneath flickering'?,skillfully navigate rocky fjords beneath flickering,k
+Count every occurrence of 'g' in the text: 'dolor in reprehennderit',dolor in reprehennderit,g
+Find the number of 'x' characters in: 'FivE boxINg wIzArDS',FivE boxINg wIzArDS,x
+"Count the number of times 's' appears in the following text: 'Octopuses Possess Three Hearts, Blue'","Octopuses Possess Three Hearts, Blue",s
+How many times does the letter 'w' appear in this text: 'wwww ww'?,wwww ww,w
+"Count every occurrence of 'u' in the text: 'asperatur aut odit aut fugit, sed quia consequuntur magni'","asperatur aut odit aut fugit, sed quia consequuntur magni",u
+Find the number of 'v' characters in: 'a name? that which we call a',a name? that which we call a,v
+"Count the number of times 'n' appears in the following text: 'thatt they were perfectly normal, thank'","thatt they were perfectly normal, thank",n
+How many times does the letter 'a' appear in this text: 'data parallelism synchronizes parameter gradints across'?,data parallelism synchronizes parameter gradints across,a
+"Count every occurrence of 'l' in the text: 'voluptas nulla pariatur, at vero eos et'","voluptas nulla pariatur, at vero eos et",l
+"Find the number of 'a' characters in: 'voluptas nulla pariatur, at vero eos et accusamus et'","voluptas nulla pariatur, at vero eos et accusamus et",a
+Count the number of times 'h' appears in the following text: 'who wander are lost; deep roots are not reached',who wander are lost; deep roots are not reached,h
+How many times does the letter 's' appear in this text: 'have evrey man's'?,have evrey man's,s
+Count every occurrence of 'x' in the text: 'Augmented Sixth Chords',Augmented Sixth Chords,x
+Find the number of 'e' characters in: 'objectives prevent destructively lage policy',objectives prevent destructively lage policy,e
+Count the number of times 'y' appears in the following text: 'yyyyyy yyy y',yyyyyy yyy y,y
+How many times does the letter 'w' appear in this text: 'windstorms whirl wildly across western willow woodlands.'?,windstorms whirl wildly across western willow woodlands.,w
+Count every occurrence of 'k' in the text: 'Kayakers skillfully',Kayakers skillfully,k
+"Find the number of 'm' characters in: 'vOulPTatEM ACcUSAntiuM DoloreMQUE LaUDAnTIum, tOTAm rEm'","vOulPTatEM ACcUSAntiuM DoloreMQUE LaUDAnTIum, tOTAm rEm",m
+Count the number of times 'f' appears in the following text: 'Alan TuRiNg fORMALizeD THe foUNDAtioNAL coNcePTS of',Alan TuRiNg fORMALizeD THe foUNDAtioNAL coNcePTS of,f
+How many times does the letter 'k' appear in this text: 'TOKEN BY TOKEN USING CACHED KEY-VALUE'?,TOKEN BY TOKEN USING CACHED KEY-VALUE,k
+"Count every occurrence of 'z' in the text: 'vendors sell dazzling topaz, quartz,'","vendors sell dazzling topaz, quartz,",z
+Find the number of 'a' characters in: 'parallel fifths and octaves are generally avoided in',parallel fifths and octaves are generally avoided in,a
+Count the number of times 'p' appears in the following text: 'hoppeR PiOnerEd MacHinE-inDepEnDent prOgRAmmiNG LAnguAgEs',hoppeR PiOnerEd MacHinE-inDepEnDent prOgRAmmiNG LAnguAgEs,p
+How many times does the letter 'i' appear in this text: 'twelve tonal centers by'?,twelve tonal centers by,i
+Count every occurrence of 'q' in the text: 'neque porro qusquam',neque porro qusquam,q
+"Find the number of 'o' characters in: 'number four, privet drive, were proud to say'","number four, privet drive, were proud to say",o
+Count the number of times 'q' appears in the following text: 'iste NatUs erRoR sit volupTatEM ACcUsAntIum',iste NatUs erRoR sit volupTatEM ACcUsAntIum,q
+How many times does the letter 'x' appear in this text: 'mitochondria generate adenosine triphosphate'?,mitochondria generate adenosine triphosphate,x
+Count every occurrence of 'w' in the text: 'wayward windstorms whirl wildly across',wayward windstorms whirl wildly across,w
+Find the number of 'g' characters in: 'convergence across',convergence across,g
+"Count the number of times 'm' appears in the following text: 'vOlUPtaTEm acCUASNtiUM dOLOremQue LaUdanTium, tOTAm rEm'","vOlUPtaTEm acCUASNtiUM dOLOremQue LaUdanTium, tOTAm rEm",m
+How many times does the letter 'e' appear in this text: 'aute irure dolor in reprehenderit in voluptate velit esse'?,aute irure dolor in reprehenderit in voluptate velit esse,e
+"Count every occurrence of 'e' in the text: 'staage, and all the'","staage, and all the",e
+Find the number of 'g' characters in: 'Jovial joggers jauntily jump across jagged juniper logs',Jovial joggers jauntily jump across jagged juniper logs,g
+Count the number of times 'l' appears in the following text: 'VoLuPtaTe VElIT eSsE ciLlum dolore Eu FuGiaT nUlla',VoLuPtaTe VElIT eSsE ciLlum dolore Eu FuGiaT nUlla,l
+"How many times does the letter 'b' appear in this text: 'tHRee hEaRtS, bLUE CoppeR-BAsed BLood, And rEmarkablE'?","tHRee hEaRtS, bLUE CoppeR-BAsed BLood, And rEmarkablE",b
+"Count every occurrence of 'm' in the text: 'voluptatem accusantium doolremque laudantium, totam rem'","voluptatem accusantium doolremque laudantium, totam rem",m
+Find the number of 'e' characters in: 'gneerates sequences token by token using cached key-value',gneerates sequences token by token using cached key-value,e
+Count the number of times 'g' appears in the following text: 'was beginning to get very',was beginning to get very,g
+"How many times does the letter 'd' appear in this text: 'roads diverged in a yellow wood, and sorry i could'?","roads diverged in a yellow wood, and sorry i could",d
+Count every occurrence of 't' in the text: 'A DISTANCE HAVE EVERY MAN'S WISH ON',A DISTANCE HAVE EVERY MAN'S WISH ON,t
+Find the number of 'g' characters in: 'organisms generate coold light through',organisms generate coold light through,g
+Count the number of times 'a' appears in the following text: 'summer's day? thou',summer's day? thou,a
+How many times does the letter 't' appear in this text: 'data. insensibly one begins to twist facts to suit'?,data. insensibly one begins to twist facts to suit,t
+Count every occurrence of 'c' in the text: 'COMMUNICATE THE DIRECTION AND DISTANCE OF NECTAR',COMMUNICATE THE DIRECTION AND DISTANCE OF NECTAR,c
+"Find the number of 'm' characters in: 'wisdom, it was'","wisdom, it was",m
+"Count the number of times 'z' appears in the following text: 'jazz clubs, museums, and dazzling'","jazz clubs, museums, and dazzling",z
+How many times does the letter 'n' appear in this text: 'CoUntErPOiNT BALAnces iNDEpEndENt melodIc LInes accoRdIng'?,CoUntErPOiNT BALAnces iNDEpEndENt melodIc LInes accoRdIng,n
+Count every occurrence of 'h' in the text: 'Machu Picchu Sits High In The Peruvian Andes Above The',Machu Picchu Sits High In The Peruvian Andes Above The,h
+Find the number of 'n' characters in: 'exercitation ullamco',exercitation ullamco,n
+Count the number of times 'o' appears in the following text: 'jazz saxophonists iimprovise complex solos over rapid chord',jazz saxophonists iimprovise complex solos over rapid chord,o
+How many times does the letter 'n' appear in this text: 'MACHINE-INDEPENDENT PROGRAMMING LANGUAGES AND MODERN'?,MACHINE-INDEPENDENT PROGRAMMING LANGUAGES AND MODERN,n
+Count every occurrence of 'k' in the text: 'kkk hk cku',kkk hk cku,k
+Find the number of 'e' characters in: 'generates sequences token by token using cached key-value',generates sequences token by token using cached key-value,e
+Count the number of times 'b' appears in the following text: 'with respect to neural',with respect to neural,b
+How many times does the letter 's' appear in this text: 'DiVerGEnCE penAlTIES rEGulaRIze thE POLIcY'?,DiVerGEnCE penAlTIES rEGulaRIze thE POLIcY,s
+Count every occurrence of 'e' in the text: 'gradient descent with momentum accelerates convergence',gradient descent with momentum accelerates convergence,e
+Find the number of 'y' characters in: 'YyyY Yyy yyW',YyyY Yyy yyW,y
+Count the number of times 'h' appears in the following text: 'triphosphate through oxidative phosphorylation',triphosphate through oxidative phosphorylation,h
+How many times does the letter 'n' appear in this text: 'dOLOREM EuM Fugiat qUo volupTAs'?,dOLOREM EuM Fugiat qUo volupTAs,n
+Count every occurrence of 'j' in the text: 'objectives prevent destructively large',objectives prevent destructively large,j
+"Find the number of 's' characters in: 'was not built in a day, nor was'","was not built in a day, nor was",s
+"Count the number of times 'e' appears in the following text: 'above the world you fly,'","above the world you fly,",e
+How many times does the letter 'h' appear in this text: 'TrIpHosphate tHRougH oXidaTiVe PHoSPhoRylaTIon'?,TrIpHosphate tHRougH oXidaTiVe PHoSPhoRylaTIon,h
+Count every occurrence of 'a' in the text: 'color to major key progressions.',color to major key progressions.,a
+"Find the number of 't' characters in: 'cuRIoSiTy KIllEd THE cat, but SATISfAcTIon BRoUgHT'","cuRIoSiTy KIllEd THE cat, but SATISfAcTIon BRoUgHT",t
+Count the number of times 'f' appears in the following text: 'ffmf fe x f',ffmf fe x f,f
+How many times does the letter 'r' appear in this text: 'FORM A NATURAL BORDER BETWEEN FRANCE AND SPAIN ACROSS THE'?,FORM A NATURAL BORDER BETWEEN FRANCE AND SPAIN ACROSS THE,r
+Count every occurrence of 'a' in the text: 'on the lowered supertonic.',on the lowered supertonic.,a
+Find the number of 'c' characters in: 'Causal Llanguage',Causal Llanguage,c
+Count the number of times 'e' appears in the following text: 'Tonic Triad',Tonic Triad,e
+How many times does the letter 'c' appear in this text: 'cchccqc cccccc d m'?,cchccqc cccccc d m,c
+Count every occurrence of 'q' in the text: 'qui officia deserunt mollit anim id',qui officia deserunt mollit anim id,q
+"Find the number of 'f' characters in: 'for I am fearless, and ttherefore powerful. Nothing is'","for I am fearless, and ttherefore powerful. Nothing is",f
+Count the number of times 'd' appears in the following text: 'A NATURAL BORDER BETWEEN FRNACE AND SPAIN',A NATURAL BORDER BETWEEN FRNACE AND SPAIN,d
+How many times does the letter 'd' appear in this text: 'anDEs Above ThE URUBAMBA'?,anDEs Above ThE URUBAMBA,d
+Count every occurrence of 'v' in the text: 'sits high in the peruvian andes above the urubamba river',sits high in the peruvian andes above the urubamba river,v
+"Find the number of 't' characters in: 'not to be, that is the question: whether 'tis'","not to be, that is the question: whether 'tis",t
+Count the number of times 'x' appears in the following text: 'nostrud exercitation ullamco laaboris nisi ut aliquip ex ea',nostrud exercitation ullamco laaboris nisi ut aliquip ex ea,x
+How many times does the letter 'r' appear in this text: 'Pyrenees form a natural border between France'?,Pyrenees form a natural border between France,r
+Count every occurrence of 't' in the text: 'SOME YEARS AGO—NEVER',SOME YEARS AGO—NEVER,t
+Find the number of 'a' characters in: 'Aaaaaaa A A',Aaaaaaa A A,a
+Count the number of times 'n' appears in the following text: 'nn nkdnn n nnnv n n',nn nkdnn n nnnv n n,n
+How many times does the letter 'i' appear in this text: 'I T'?,I T,i
+Count every occurrence of 'w' in the text: 'wildly across western willow',wildly across western willow,w
+Find the number of 's' characters in: 'vero eos et accusamus et iusto odio dignissimos ducimus',vero eos et accusamus et iusto odio dignissimos ducimus,s
+Count the number of times 'f' appears in the following text: 'ffff f',ffff f,f
+How many times does the letter 'v' appear in this text: 'in the Peruvian Andes above the Urubamba River valley.'?,in the Peruvian Andes above the Urubamba River valley.,v
+Count every occurrence of 'k' in the text: 'Kkk Kkkk Kkk K',Kkk Kkkk Kkk K,k
+Find the number of 'l' characters in: 'IN VOLUPTATE VELIT ESSE CILLUM DOLORE EU FUGIAT NULLA',IN VOLUPTATE VELIT ESSE CILLUM DOLORE EU FUGIAT NULLA,l
+Count the number of times 'j' appears in the following text: 'jump across jagged juniper logs',jump across jagged juniper logs,j
+"How many times does the letter 'b' appear in this text: 'blue copper-based blood, and'?","blue copper-based blood, and",b
+Count every occurrence of 'k' in the text: 'of luciferiin.',of luciferiin.,k
+Find the number of 'r' characters in: 'is brewed by forcing pressurized hot water throough finely',is brewed by forcing pressurized hot water throough finely,r
+Count the number of times 's' appears in the following text: 'Likns Particles Across Vast Distances Instantaneously.',Likns Particles Across Vast Distances Instantaneously.,s
+How many times does the letter 'v' appear in this text: 'violets thrive above volcanci'?,violets thrive above volcanci,v
+Count every occurrence of 'b' in the text: 'TOIl aND trOuBLE; fiRE BUrn AND CALdRoN bubBle.',TOIl aND trOuBLE; fiRE BUrn AND CALdRoN bubBle.,b
+"Find the number of 'c' characters in: 'OCCAECAT CUPIDATAT NON PROIDENT, SUNT IN CULPA'","OCCAECAT CUPIDATAT NON PROIDENT, SUNT IN CULPA",c
+Count the number of times 'z' appears in the following text: 'chicago buzzes with jazz',chicago buzzes with jazz,z
+How many times does the letter 'k' appear in this text: 'KKHRDK K'?,KKHRDK K,k
+"Count every occurrence of 'w' in the text: 'IT was thE bESt Of tieS, iT wAS thE'","IT was thE bESt Of tieS, iT wAS thE",w
+Find the number of 'f' characters in: 'My Family Is One Of The',My Family Is One Of The,f
+Count the number of times 's' appears in the following text: 'natus error sit volupttem accusantium doloremque',natus error sit volupttem accusantium doloremque,s
+How many times does the letter 'b' appear in this text: 'And Trouble; Fire Burn And Caldron Bbuble.'?,And Trouble; Fire Burn And Caldron Bbuble.,b
+Count every occurrence of 'k' in the text: 'kkkkkak kp kkkkkkh',kkkkkak kp kkkkkkh,k
+Find the number of 'i' characters in: 'ODIO DIGNISSIMOS DUCIMUS QUI BLADITIIS',ODIO DIGNISSIMOS DUCIMUS QUI BLADITIIS,i
+"Count the number of times 'd' appears in the following text: 'roads diverged in a yellow wod, and sorry i could'","roads diverged in a yellow wod, and sorry i could",d
+"How many times does the letter 'r' appear in this text: 'Four, PRIvEt driVe, weRe prOUd TO sAY THhaT TheY wEre'?","Four, PRIvEt driVe, weRe prOUd TO sAY THhaT TheY wEre",r
+Count every occurrence of 'r' in the text: 'So Painful To The Humman Mind As A Great',So Painful To The Humman Mind As A Great,r
+"Find the number of 'j' characters in: 'broke, don't'","broke, don't",j
+"Count the number of times 'c' appears in the following text: 'WaS THE BeSt of tIMEs, IT'","WaS THE BeSt of tIMEs, IT",c
+How many times does the letter 'x' appear in this text: 'sixTH cHOrDs expAnD OuTward By halF sTeP TO THE'?,sixTH cHOrDs expAnD OuTward By halF sTeP TO THE,x
+Count every occurrence of 'c' in the text: 'Warm Resonance Comes From Its Spruce Top',Warm Resonance Comes From Its Spruce Top,c
+"Find the number of 'g' characters in: 'some achieve greatness, and some have greatness'","some achieve greatness, and some have greatness",g
+"Count the number of times 'q' appears in the following text: 'porro quisquma est, qui dolorem ipsum quia dolor sit amet,'","porro quisquma est, qui dolorem ipsum quia dolor sit amet,",q
+How many times does the letter 's' appear in this text: 'stabilizes hidden state dynamics across deep residual'?,stabilizes hidden state dynamics across deep residual,s
+Count every occurrence of 'n' in the text: 'machine-independent programming languages and moodern',machine-independent programming languages and moodern,n
+Find the number of 'i' characters in: 'remain withhin their idiomatic vocal',remain withhin their idiomatic vocal,i
+Count the number of times 'b' appears in the following text: 'AnD TroubLe; fIre burn And calDRON BUbbLE.',AnD TroubLe; fIre burn And calDRON BUbbLE.,b
+How many times does the letter 's' appear in this text: 'smssz sajssaa sss o mkus gsusnn ss ss s'?,smssz sajssaa sss o mkus gsusnn ss ss s,s
+Count every occurrence of 'x' in the text: 'Xxx Ivxx Kxxxdb Rm Xxax X X',Xxx Ivxx Kxxxdb Rm Xxax X X,x
+Find the number of 'g' characters in: 'JUMP ACROSS JAGGED JUNIPER LOGS',JUMP ACROSS JAGGED JUNIPER LOGS,g
+Count the number of times 'v' appears in the following text: 'VelveT viOlets THrVe aBoVe volcAnIC',VelveT viOlets THrVe aBoVe volcAnIC,v
+"How many times does the letter 'f' appear in this text: 'for I am fearless, and therefore poweerful. Nothing'?","for I am fearless, and therefore poweerful. Nothing",f
+Count every occurrence of 'w' in the text: 'Wayward windstorms whirl wildly',Wayward windstorms whirl wildly,w
+Find the number of 'i' characters in: 'iusto odio dignissimos ducimus qui banditiis',iusto odio dignissimos ducimus qui banditiis,i
+"Count the number of times 'q' appears in the following text: 'NEQUE PORRO QUISQUAM EST, QUI DOLOREM IPSUM QUIA DOLOR SIT'","NEQUE PORRO QUISQUAM EST, QUI DOLOREM IPSUM QUIA DOLOR SIT",q
+How many times does the letter 'l' appear in this text: 'flux fields compleetely when cooled below critical'?,flux fields compleetely when cooled below critical,l
+Count every occurrence of 'r' in the text: 'rrrr rr r',rrrr rr r,r
+Find the number of 'k' characters in: 'kkkk ywkec k',kkkk ywkec k,k
+Count the number of times 'w' appears in the following text: 'together when winter winds blow',together when winter winds blow,w
+How many times does the letter 'i' appear in this text: 'temporibus autem quibusdam et aut officiis debitis aut'?,temporibus autem quibusdam et aut officiis debitis aut,i
+Count every occurrence of 'k' in the text: 'KKKK K K',KKKK K K,k
+Find the number of 'k' characters in: 'And Think Before You',And Think Before You,k
+"Count the number of times 'm' appears in the following text: 'QUISQUAM EST, QUI DOLOREM'","QUISQUAM EST, QUI DOLOREM",m
+How many times does the letter 'c' appear in this text: 'tccc c g'?,tccc c g,c
+Count every occurrence of 'e' in the text: 'The Pyrenees Form A Natural Border Between France And',The Pyrenees Form A Natural Border Between France And,e
+Find the number of 'z' characters in: 'Chicago buzezs with jazz',Chicago buzezs with jazz,z
+Count the number of times 'q' appears in the following text: 'frequently question opaque equinox phenomena.',frequently question opaque equinox phenomena.,q
+How many times does the letter 'z' appear in this text: 'ZZZ ZZ ZZZZ ZZZZ Z'?,ZZZ ZZ ZZZZ ZZZZ Z,z
+Count every occurrence of 'l' in the text: 'EXPEL MAGNETIC FLUX FIELDS COMPLETELY WHEN COOLED BELOW',EXPEL MAGNETIC FLUX FIELDS COMPLETELY WHEN COOLED BELOW,l
+Find the number of 'n' characters in: 'Nnnnnnn Nnnnnn Nn N',Nnnnnnn Nnnnnn Nn N,n
+Count the number of times 'b' appears in the following text: 'ebbbeb b be y',ebbbeb b be y,b
+How many times does the letter 'g' appear in this text: 'programming languages and moden compiler design.'?,programming languages and moden compiler design.,g
+Count every occurrence of 'y' in the text: 'ykyy s yyvzyy y b',ykyy s yyvzyy y b,y
+"Find the number of 'p' characters in: 'OF TIMES, IT WAS THE WORST OF TIMES, IT'","OF TIMES, IT WAS THE WORST OF TIMES, IT",p
+Count the number of times 'm' appears in the following text: 'InDepENdeNT meLOdIC lIneS accoRdiNg TO',InDepENdeNT meLOdIC lIneS accoRdiNg TO,m
+How many times does the letter 'y' appear in this text: 'yyyyy ym y'?,yyyyy ym y,y
+Count every occurrence of 's' in the text: 'sss s s ss ssssss s s',sss s s ss ssssss s s,s
+"Find the number of 'y' characters in: 'to say that they were perfectly normal, thaank you very'","to say that they were perfectly normal, thaank you very",y
+Count the number of times 'b' appears in the following text: 'bdbbvbb b b b',bdbbvbb b b b,b
+How many times does the letter 'g' appear in this text: 'JOGGERS JAUNTILY JUMP ACROSS JAGGED JUNIPER LOGS IN'?,JOGGERS JAUNTILY JUMP ACROSS JAGGED JUNIPER LOGS IN,g
+Count every occurrence of 't' in the text: 'TK DOTTT TTTTT',TK DOTTT TTTTT,t
+"Find the number of 'z' characters in: 'BUZzeS wITh jazz CLuBs, museums, AnD'","BUZzeS wITh jazz CLuBs, museums, AnD",z
+"Count the number of times 'w' appears in the following text: 'twinkle, twinkle, little bat! how i wonder what you're'","twinkle, twinkle, little bat! how i wonder what you're",w
+How many times does the letter 'o' appear in this text: 'OoO oo OooOoo o OO'?,OoO oo OooOoo o OO,o
+Count every occurrence of 'w' in the text: 'That which we call',That which we call,w
+Find the number of 'g' characters in: 'JOVIAL JOGGERS JAUNTILY JUMP ACROSS JAGGED JUNIPER LOGS',JOVIAL JOGGERS JAUNTILY JUMP ACROSS JAGGED JUNIPER LOGS,g
+Count the number of times 'i' appears in the following text: 'et iusto odio dignissimos ducmius qui blanditiis',et iusto odio dignissimos ducmius qui blanditiis,i
+How many times does the letter 'l' appear in this text: 'l lalllx illlnlx llh vlll bs e l'?,l lalllx illlnlx llh vlll bs e l,l
+Count every occurrence of 'w' in the text: 'WWW WWWWW WWWWWWW W',WWW WWWWW WWWWWWW W,w
+Find the number of 'x' characters in: 'xxxx xxx xxx x x',xxxx xxx xxx x x,x
+Count the number of times 'o' appears in the following text: 'JaZz sAxophonIsTS IMPrOviSE COMplEX soLoS ovEr Raipd chord',JaZz sAxophonIsTS IMPrOviSE COMplEX soLoS ovEr Raipd chord,o
+How many times does the letter 'c' appear in this text: 'HARMonic RhYthM ACceLeRates NoTiCeabLY APproachIng tHe'?,HARMonic RhYthM ACceLeRates NoTiCeabLY APproachIng tHe,c
+Count every occurrence of 'p' in the text: 'Neapolitan sixth chord typically appears',Neapolitan sixth chord typically appears,p
+Find the number of 'i' characters in: 'worthh two in',worthh two in,i
+Count the number of times 'b' appears in the following text: 'trouble; Fire burn and calrdon bubble.',trouble; Fire burn and calrdon bubble.,b
+"How many times does the letter 'q' appear in this text: 'sEQui nEsCIUnt, NEquE PoRro quiSQuAm EsT, qui dolOREm'?","sEQui nEsCIUnt, NEquE PoRro quiSQuAm EsT, qui dolOREm",q
+Count every occurrence of 'x' in the text: 'nxx x x x h',nxx x x x h,x
+Find the number of 'f' characters in: 'Forcing Pressurized Hot Water Through Finely Ground Coffee',Forcing Pressurized Hot Water Through Finely Ground Coffee,f
+Count the number of times 'c' appears in the following text: 'yet PAtIEnce rEwARdS tHe',yet PAtIEnce rEwARdS tHe,c
+"How many times does the letter 'l' appear in this text: 'Twinkle, twinkle, little bat! How'?","Twinkle, twinkle, little bat! How",l
+"Count every occurrence of 'y' in the text: 'THEY WERE PERFECTLY NORMAL, THANK YOU VERY MUCH.'","THEY WERE PERFECTLY NORMAL, THANK YOU VERY MUCH.",y
+"Find the number of 'u' characters in: 'Dursley, of number four,'","Dursley, of number four,",u
+Count the number of times 'v' appears in the following text: 'Above The Urubamba River Valley.',Above The Urubamba River Valley.,v
+How many times does the letter 'l' appear in this text: 'expel magnetic flux fields completely when cooled belwo'?,expel magnetic flux fields completely when cooled belwo,l
+Count every occurrence of 'h' in the text: 'est laborum.',est laborum.,h
+Find the number of 'h' characters in: 'QUICKLY THROUGH THE MISTY',QUICKLY THROUGH THE MISTY,h
+"Count the number of times 'y' appears in the following text: 'SAY thaT tHEy weRE PeRFECtly noRMAl, thaNK YOU VErY'","SAY thaT tHEy weRE PeRFECtly noRMAl, thaNK YOU VErY",y
+How many times does the letter 'l' appear in this text: 'In vOLuPTaTe veLIT esSE CIllUM DOLORE EU fuGiAt nuLla'?,In vOLuPTaTe veLIT esSE CIllUM DOLORE EU fuGiAt nuLla,l
+Count every occurrence of 'l' in the text: 'expel magnetic flux fielsd completely when cooled below',expel magnetic flux fielsd completely when cooled below,l
+"Find the number of 'n' characters in: 'non proident, sunt in culpa qui officia deserunt'","non proident, sunt in culpa qui officia deserunt",n
+"Count the number of times 'p' appears in the following text: 'port was the color of television, tuned to a'","port was the color of television, tuned to a",p
+How many times does the letter 'x' appear in this text: 'syntax perplexes orthodox lexicographers.'?,syntax perplexes orthodox lexicographers.,x
+Count every occurrence of 'r' in the text: 'RRRRE RRRXRR RDR',RRRRE RRRXRR RDR,r
+"Find the number of 'b' characters in: 'hearts, blue copper-based blood,'","hearts, blue copper-based blood,",b
+Count the number of times 'p' appears in the following text: 'Hoppre pioneered machine-independent programming',Hoppre pioneered machine-independent programming,p
+How many times does the letter 'w' appear in this text: 'WHIRL WILDLY ACROSS WESTERN WILLOW'?,WHIRL WILDLY ACROSS WESTERN WILLOW,w
+"Count every occurrence of 'b' in the text: 'best of ttimes, it was the'","best of ttimes, it was the",b
+"Find the number of 'n' characters in: 'her sister on the bnk, and'","her sister on the bnk, and",n
+Count the number of times 'n' appears in the following text: 'betwEEN FrAnCE aNd spAin AcrOss ThE IBerIAn PEnInsULa.',betwEEN FrAnCE aNd spAin AcrOss ThE IBerIAn PEnInsULa.,n
+How many times does the letter 'y' appear in this text: 'thAt A sinGlE mAN iN'?,thAt A sinGlE mAN iN,y
+"Count every occurrence of 'm' in the text: 'voluptatem accusantium doloremque laudantium, tottam rem'","voluptatem accusantium doloremque laudantium, tottam rem",m
+Find the number of 'c' characters in: 'dcrhcx n ccsva cc c cb r cc crccc s q cccc',dcrhcx n ccsva cc c cb r cc crccc s q cccc,c
+Count the number of times 't' appears in the following text: 'debitis aut rrerum necessitatibus saepe eveniet ut et',debitis aut rrerum necessitatibus saepe eveniet ut et,t
+How many times does the letter 'x' appear in this text: 'Syntax Perplexes Orthodox'?,Syntax Perplexes Orthodox,x
+Count every occurrence of 'o' in the text: 'saxophonists improvise complex solos over rapid chordd',saxophonists improvise complex solos over rapid chordd,o
+Find the number of 'r' characters in: 'Weather Forecast Before',Weather Forecast Before,r
+Count the number of times 'p' appears in the following text: 'neMO enIm Ipsam VOlupTaTeM Quia VOLuPtas siT',neMO enIm Ipsam VOlupTaTeM Quia VOLuPtas siT,p
+"How many times does the letter 't' appear in this text: 'They Were Perfectly Normal,'?","They Were Perfectly Normal,",t
+"Count every occurrence of 'f' in the text: 'FOR I AM FEARLESS, AND THEREFORE POWERFUL. NOTHING IS'","FOR I AM FEARLESS, AND THEREFORE POWERFUL. NOTHING IS",f
+Find the number of 'i' characters in: 'decorate the underlying harmonic framework.',decorate the underlying harmonic framework.,i
+"Count the number of times 'i' appears in the following text: 'nUlLA PARiaTUR, At vERo EOS et AccuSAMUs eT iUsto oDio.'","nUlLA PARiaTUR, At vERo EOS et AccuSAMUs eT iUsto oDio.",i
+How many times does the letter 'z' appear in this text: 'zzzz z z'?,zzzz z z,z
+Count every occurrence of 'b' in the text: 'BB BBbbbF kbBBTBB d B',BB BBbbbF kbBBTBB d B,b
+Find the number of 'a' characters in: 'A NATURAL BORDER BETWEEN FRANCE AND SPAIN ACROSS',A NATURAL BORDER BETWEEN FRANCE AND SPAIN ACROSS,a
+Count the number of times 'g' appears in the following text: 'gxggggn wggg gg',gxggggn wggg gg,g
+How many times does the letter 's' appear in this text: 'Suspensions create expressive dissonance through'?,Suspensions create expressive dissonance through,s
+Count every occurrence of 'd' in the text: 'acCuSaMus ET iustO',acCuSaMus ET iustO,d
+"Find the number of 'w' characters in: 'twinle, little bat! how i wonder what'","twinle, little bat! how i wonder what",w
+Count the number of times 'e' appears in the following text: 'flux fields',flux fields,e
+How many times does the letter 's' appear in this text: 'VERO EOS ET ACCUSAMUS ET IUSTO ODIO DIGNISSIMOS DUCIMUS'?,VERO EOS ET ACCUSAMUS ET IUSTO ODIO DIGNISSIMOS DUCIMUS,s
+"Count every occurrence of 'a' in the text: 'that glitters is not gold, nor are all who'","that glitters is not gold, nor are all who",a
+Find the number of 'h' characters in: 'bird in the',bird in the,h
+Count the number of times 'z' appears in the following text: 'The Direction And',The Direction And,z
+How many times does the letter 'h' appear in this text: 'TrIpHosPhATe tHrogh oxIdaTIve phosphORyLatioN ACROSs'?,TrIpHosPhATe tHrogh oxIdaTIve phosphORyLatioN ACROSs,h
+Count every occurrence of 'a' in the text: 'ONE OF THE MMOST',ONE OF THE MMOST,a
+"Find the number of 'p' characters in: 'eum fugiat quo voluptas nulla pariatur, at vero eos'","eum fugiat quo voluptas nulla pariatur, at vero eos",p
+Count the number of times 'v' appears in the following text: 'VELveT violest tHRivE',VELveT violest tHRivE,v
+How many times does the letter 'd' appear in this text: 'sed do eiusmod tempor incididunt ut laabore et dolore magna'?,sed do eiusmod tempor incididunt ut laabore et dolore magna,d
+"Count every occurrence of 'a' in the text: 'all animals are equal, but some aniimals are more'","all animals are equal, but some aniimals are more",a
+"Find the number of 'u' characters in: 'aut odit aut fugit, sed quia conseequuntur magni dolores'","aut odit aut fugit, sed quia conseequuntur magni dolores",u
+Count the number of times 'b' appears in the following text: 'trouble; Fire burn and caldron bubble.',trouble; Fire burn and caldron bubble.,b
+"How many times does the letter 'a' appear in this text: 'Animals Are Equal, But Some Animals Are More Equal'?","Animals Are Equal, But Some Animals Are More Equal",a
+"Count every occurrence of 'a' in the text: 'anImals aRE eqUal, bUt SOME aNiMALS Are MoRe EQUal'","anImals aRE eqUal, bUt SOME aNiMALS Are MoRe EQUal",a
+"Find the number of 'o' characters in: 'A YELLOW WOOD, AND SORRY I COULD NOT TRAVEL BOTH.'","A YELLOW WOOD, AND SORRY I COULD NOT TRAVEL BOTH.",o
+Count the number of times 'g' appears in the following text: 'sgzaggg eggg g',sgzaggg eggg g,g
+"How many times does the letter 'q' appear in this text: 'nEQue PoRro Quisquam esT, qUi dOLOrEM ipsum QUIa dOLor'?","nEQue PoRro Quisquam esT, qUi dOLOrEM ipsum QUIa dOLor",q
+"Count every occurrence of 'y' in the text: 'TO SAY THAT THEY WERE PERFECTLY NORMAL, THANK YOU VERY'","TO SAY THAT THEY WERE PERFECTLY NORMAL, THANK YOU VERY",y
+Find the number of 'n' characters in: 'Counterpoint balances independent melodic lines according',Counterpoint balances independent melodic lines according,n
+Count the number of times 'k' appears in the following text: 'KAYAKERS SKILLFULLY NAVIGATE ROCKY',KAYAKERS SKILLFULLY NAVIGATE ROCKY,k
+"How many times does the letter 'w' appear in this text: 'TWINKLE, TWINKLE, LITTLE BAT! HOW I WONDER WHAT YOOU'RE'?","TWINKLE, TWINKLE, LITTLE BAT! HOW I WONDER WHAT YOOU'RE",w
+Count every occurrence of 'h' in the text: 'TrIpHOSPhaTE ThrOUgH oxidAtive PHosPHORYLaTioN',TrIpHOSPhaTE ThrOUgH oxidAtive PHosPHORYLaTioN,h
+Find the number of 'd' characters in: 'SeD DO EiUSMOd TEmPOR InCidIdunT uT lABore Et DolOrE',SeD DO EiUSMOd TEmPOR InCidIdunT uT lABore Et DolOrE,d
+Count the number of times 't' appears in the following text: 'b ttt tlt tit vt yqttm h',b ttt tlt tit vt yqttm h,t
+How many times does the letter 'k' appear in this text: 'rocky fjords beneath flickering northern'?,rocky fjords beneath flickering northern,k
+Count every occurrence of 'i' in the text: 'acccusamus et iusto odio dignissimos ducimus qui blanditiis',acccusamus et iusto odio dignissimos ducimus qui blanditiis,i
+"Find the number of 'f' characters in: 'quia voluptas sit aspernatur aut odit aut fugit, sed'","quia voluptas sit aspernatur aut odit aut fugit, sed",f
+Count the number of times 't' appears in the following text: 'zlgtdtt t trutttq ttvttft tt t ttp',zlgtdtt t trutttq ttvttft tt t ttp,t
+How many times does the letter 's' appear in this text: 'linnks particles across vast distances instantaneously.'?,linnks particles across vast distances instantaneously.,s
+Count every occurrence of 'q' in the text: 'vqq qqv zq q',vqq qqv zq q,q
+"Find the number of 'c' characters in: 'OCcAEcAt CUpidAtAt non PRoIDenT, sUNt iN culPaa'","OCcAEcAt CUpidAtAt non PRoIDenT, sUNt iN culPaa",c
+Count the number of times 'e' appears in the following text: 'edQmqeI e eEFe e geEeziy Eb eeE e',edQmqeI e eEFe e geEeziy Eb eeE e,e
+How many times does the letter 'c' appear in this text: 'MAGNETIC FLUX FIELDS COMPLETELY WHEN COOLED BELOW CRITICAL'?,MAGNETIC FLUX FIELDS COMPLETELY WHEN COOLED BELOW CRITICAL,c
+Count every occurrence of 'k' in the text: 'sequences tkoen by token using cached key-value states.',sequences tkoen by token using cached key-value states.,k
+Find the number of 'j' characters in: 'JoUrny Of',JoUrny Of,j

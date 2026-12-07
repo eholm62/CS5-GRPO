@@ -1,9 +1,9 @@
 """
 eval_heldout.py: greedy, matched before/after evaluation on rows never trained on.
 
-    python eval_heldout.py --out eval_base.jsonl
-    python eval_heldout.py --adapter ./grpo_checkpoints/final --out eval_trained.jsonl
-    python eval_heldout.py --adapter ./grpo_checkpoints/final --samples 8 --out eval_trained_s8.jsonl
+    python eval_heldout.py --prefix base_
+    python eval_heldout.py --adapter ./grpo_checkpoints/final --prefix trained_
+    python eval_heldout.py --adapter ./grpo_checkpoints/final --samples 8 --prefix trained_s8_
 """
 import argparse, json, torch
 from transformers import AutoModelForCausalLM, AutoTokenizer
@@ -13,10 +13,12 @@ p = argparse.ArgumentParser()
 p.add_argument("--csv", default="heldout_eval.csv")
 p.add_argument("--model", default="Qwen/Qwen2.5-1.5B-Instruct")
 p.add_argument("--adapter", default=None)
-p.add_argument("--out", required=True)
+p.add_argument("--prefix", default="", help="Prefix for output file (e.g., 'base_' -> 'base_eval.jsonl')")
 p.add_argument("--batch", type=int, default=16)
 p.add_argument("--samples", type=int, default=1, help="1 = greedy; >1 = sampled at temperature 1.0 (pass@1 avg)")
 args = p.parse_args()
+
+out_file = f"{args.prefix}eval.jsonl"
 
 tok = AutoTokenizer.from_pretrained(args.model)
 tok.padding_side = "left"
@@ -39,7 +41,7 @@ else:
 
 rows = load_csv(args.csv)
 tot_r = tot_e = n = 0
-with open(args.out, "w", encoding="utf-8") as f:
+with open(out_file, "w", encoding="utf-8") as f:
     for s in range(0, len(rows), args.batch):
         chunk = rows[s:s + args.batch]
         enc = tok([format_prompt(r["prompt"]) for r in chunk], return_tensors="pt", padding=True).to("cuda")
@@ -56,4 +58,4 @@ with open(args.out, "w", encoding="utf-8") as f:
                                 "expected": scores[0][1]["expected"], "n_words": len(expected_words(r["text_used"])),
                                 "reward": rew, "exact": ex, "completion": texts[i * k]}) + "\n")
         print(f"{n}/{len(rows)}  reward {tot_r/n:.3f}  exact {tot_e/n:.3f}", end="\r")
-print(f"\n{args.out}: n={n}  mean reward {tot_r/n:.3f}  exact accuracy {tot_e/n:.3f}")
+print(f"\n{out_file}: n={n}  mean reward {tot_r/n:.3f}  exact accuracy {tot_e/n:.3f}")

@@ -2,8 +2,7 @@
 __pycache__
 *reward_log.jsonl
 *samples_log.jsonl
-*ckpt
+*eval.jsonl
 *reward_curve.png
 *grpo_checkpoints
-heldout.csv
 training_results/weights
