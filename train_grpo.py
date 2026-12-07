@@ -275,34 +275,25 @@ def _completion_text(completion) -> str:
 
 def score_completion(text: str, text_used: str, letter_used: str) -> Tuple[float, Dict[str, Any]]:
     """
-    Score one completion. Returns (reward, info) where info has
-    expected / answer / exact / n_words. Used by training, eval_heldout.py and the sample log.
+    Score one completion. Returns (reward, info); info has expected / answer / exact / n_words.
 
-    The jackpot requires EVERY per-word count to be correct (not just a sum that matches the
-    answer), so wrong counts that happen to add up to the right total earn nothing extra.
-    Per-word credit is split between words that contain the letter and words that do not,
-    so "word=0" spam cannot earn most of the scratchpad reward.
-
-      0.00  no / multiple / malformed tag            [immediate return]
-      0.01  no word=N pairs before the tag           [immediate return]
-      0.05  format: exactly "w=N w=N ... <answer=N>" (single spaces, no commas, no tail)
-      0.05  completeness: every expected word found in order AND no extra word=N pairs
-      0.30  scratchpad: 0.30 * word_acc
-            word_acc = 0.7 * (letter-weighted accuracy on words containing the letter)
-                     + 0.3 * (accuracy on words with count 0), scaled down by extra pairs
-      0.10  addition: complete scratchpad sums to the answer (scaled by word_acc)
-      0.50  jackpot: answer correct AND every word count correct AND addition holds (exact = 1)
-     -0.02  any comma in the scratchpad
-     -0.02  extra / missing whitespace (double spaces, newlines, spaces around '=')
-     -0.20  tail penalty: substantial text after <answer=N>
-    Total is floored at 0. Max = 1.00.
+      0.00  no / multiple tag                          [immediate return]
+      0.01  no word=N pairs before the tag             [immediate return]
+      0.05  base: tag + at least one word=N pair
+      0.10  format budget (scaled by 0.5 + 0.5*coverage):
+              0.04 no commas | 0.03 clean whitespace | 0.03 exact "w=N w=N ... <answer=N>"
+      0.10  coverage: fraction of expected words written (in order) x precision
+      0.20  scratchpad: balanced per-word accuracy (70% letter-containing words, 30% zero words)
+      0.05  addition: complete scratchpad sums to the answer (scaled by word accuracy)
+      0.50  jackpot: answer correct AND every word count correct      (exact = 1)
+     -0.20  substantial text after <answer=N>        (total floored at 0; max = 1.00)
     """
     expected_total = count_char(text_used, letter_used)
     words = expected_words(text_used)
     n = len(words)
     info: Dict[str, Any] = {"expected": expected_total, "answer": None, "exact": 0.0, "n_words": n}
 
-    # 1. Tag format
+    # 1. Exactly one answer tag
     matches = list(_TAG_RE.finditer(text))
     if len(matches) != 1:
         return 0.0, info
@@ -310,15 +301,13 @@ def score_completion(text: str, text_used: str, letter_used: str) -> Tuple[float
     answer_val = int(tag.group(1))
     info["answer"] = answer_val
 
-    # Only text BEFORE the tag counts as scratchpad.
+    # Only text before the tag counts as scratchpad
     scratchpad_text = text[:tag.start()]
     total_pairs = len(_ANY_PAIR_RE.findall(scratchpad_text))
     if total_pairs == 0:
-        return 0.01, info  # tag without any word=N work
+        return 0.01, info
 
-    format_score = 0.05 if _STRICT_RE.fullmatch(text.strip()) else 0.0
-
-    # 2. Scratchpad: find each expected word in order (first match after the previous one)
+    # 2. Match expected words in order (first match after the previous one)
     true_counts = [count_char(w, letter_used) for w in words]
     counts: List[Optional[int]] = [None] * n
     pos = 0
@@ -330,7 +319,12 @@ def score_completion(text: str, text_used: str, letter_used: str) -> Tuple[float
         pos = m.end()
     correct = [c is not None and c == t for c, t in zip(counts, true_counts)]
 
-    # Balanced per-word accuracy
+    found = sum(c is not None for c in counts)
+    coverage = found / n if n else 0.0
+    precision = min(1.0, n / total_pairs) if n else 0.0   # extra/duplicate pairs dilute credit
+    complete = n > 0 and found == n and total_pairs == n
+
+    # 3. Balanced per-word accuracy (all-zeros can earn at most 1 - POS_SHARE of it)
     pos_idx = [i for i in range(n) if true_counts[i] > 0]
     zero_idx = [i for i in range(n) if true_counts[i] == 0]
     pos_acc = (sum(true_counts[i] for i in pos_idx if correct[i]) /
@@ -344,35 +338,30 @@ def score_completion(text: str, text_used: str, letter_used: str) -> Tuple[float
         word_acc = pos_acc
     else:
         word_acc = POS_SHARE * pos_acc + (1.0 - POS_SHARE) * zero_acc
-    if total_pairs > n > 0:  # extra / duplicated pairs dilute the credit
-        word_acc *= n / total_pairs
-    scratchpad_score = 0.30 * word_acc
+    word_acc *= precision
 
-    # 3. Completeness
-    complete = n > 0 and all(c is not None for c in counts) and total_pairs == n
-    completeness_score = 0.05 if complete else 0.0
+    # 4. Format budget (graded, never pushes an attempt below a non-attempt)
+    core = scratchpad_text.lstrip()
+    no_comma = "," not in core
+    clean_ws = not (_BAD_WS_RE.search(core) or not core.endswith(" ")
+                    or len(scratchpad_text) - len(core) > 1)   # at most one leading space
+    strict = bool(_STRICT_RE.fullmatch(text.strip()))
+    fmt_frac = 0.4 * no_comma + 0.3 * clean_ws + 0.3 * strict
+    format_score = 0.10 * fmt_frac * (0.5 + 0.5 * coverage)
 
-    # 4. Addition (scaled so all-zero scratchpads summing to 0 earn little)
+    # 5. Content
+    coverage_score = 0.10 * coverage * precision
+    scratchpad_score = 0.20 * word_acc
     addition_ok = complete and sum(counts) == answer_val
-    addition_score = 0.10 * word_acc if addition_ok else 0.0
-
-    # 5. Jackpot: every word correct, sums to the answer, answer correct
+    addition_score = 0.05 * word_acc if addition_ok else 0.0
     exact = addition_ok and all(correct) and answer_val == expected_total
     accuracy_score = 0.50 if exact else 0.0
     info["exact"] = 1.0 if exact else 0.0
 
-    total = (format_score + completeness_score + scratchpad_score
-             + addition_score + accuracy_score)
+    total = 0.05 + format_score + coverage_score + scratchpad_score + addition_score + accuracy_score
 
-    # 6. Penalties: commas, bad whitespace, tail after the tag
-    core = scratchpad_text.lstrip()
-    if "," in core:
-        total -= COMMA_PENALTY
-    if (_BAD_WS_RE.search(core) or not core.endswith(" ")
-            or len(scratchpad_text) - len(core) > 1):   # allow at most one leading space
-        total -= WHITESPACE_PENALTY
-    tail = text[tag.end():].strip()
-    if len(tail) > 3:
+    # 6. Tail penalty
+    if len(text[tag.end():].strip()) > 3:
         total -= 0.20
 
     return max(total, 0.0), info
