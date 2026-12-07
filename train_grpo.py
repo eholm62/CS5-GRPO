@@ -442,7 +442,7 @@ def parse_args():
     # Training duration
     p.add_argument("--num_epochs", type=int, default=1,
                    help="Number of full passes over the dataset (ignored if --max_steps > 0).")
-    p.add_argument("--max_steps", type=int, default=8000,
+    p.add_argument("--max_steps", type=int, default=10000,
                    help="Stop after this many optimizer steps (-1 = use --num_epochs). "
                         "The cosine schedule is laid out over this length, so set it to the "
                         "length you actually intend to run.")
