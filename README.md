@@ -11,7 +11,7 @@ Because the `GRPOTrainer` from `grpo.py` closely matches the interface for the `
 ### Usage
   - Create a venv in the repo via `python3 -m venv .venv`
   - Install the necessary dependencies as shown below in Dependencies.
-  - Train a model on `letter_counting_dataset.csv` with `.venv/bin/python3 train_grpo.py --csv letter_counting_dataset.csv`
+  - Train a model on `letter_counting_dataset.csv` with `.venv/bin/python3 train_grpo.py`
     - Depending on your hardware and whether you want to run on CPU or GPU or a combination, you may need to adjust 
     certain environment variables, such as CUDA_VISIBLE_DEVICES for example. You also need to install the correct version of torch for your hardware.
     - Any reward logs, weights, or other training data are by default set to be ignored by git

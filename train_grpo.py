@@ -435,7 +435,7 @@ def save_final_checkpoint(trainer, tokenizer, args, interrupted: bool = False) -
 # --------------------------------------------------------------------------- #
 def parse_args():
     p = argparse.ArgumentParser()
-    p.add_argument("--csv", required=True, help="Path to the CSV data file.")
+    p.add_argument("--csv", default="letter_counting_dataset.csv", help="Path to the CSV data file.")
     p.add_argument("--model", default="Qwen/Qwen2.5-1.5B-Instruct")
     p.add_argument("--output_dir", default="./grpo_checkpoints")
 

@@ -10,7 +10,7 @@ from transformers import AutoModelForCausalLM, AutoTokenizer
 from train_grpo import load_csv, format_prompt, score_completion, expected_words
 
 p = argparse.ArgumentParser()
-p.add_argument("--csv", default="heldout_eval.csv")
+p.add_argument("--csv", default="heldout.csv")
 p.add_argument("--model", default="Qwen/Qwen2.5-1.5B-Instruct")
 p.add_argument("--adapter", default=None)
 p.add_argument("--prefix", default="", help="Prefix for output file (e.g., 'base_' -> 'base_eval.jsonl')")
