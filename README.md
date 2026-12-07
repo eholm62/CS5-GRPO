@@ -18,6 +18,9 @@ Because the `GRPOTrainer` from `grpo.py` closely matches the interface for the `
   - After running train_grpo.py, you can display a plot of the logged reward or accuracy over time with 
   `.venv/bin/python3 show_plot.py --log_file reward_log.jsonl --statistic [reward|accuracy]`
   - To run any of the 3 tests for grpo.py use `.venv/bin/python3 [test file name]`
+  - To run `analyze_run.py` use `.venv/bin/python3 analyze_run.py`
+  - To run `eval_heldout` use `.venv/bin/python eval_heldout.py --out eval_base.jsonl` 
+    - You can run the same evaluation using the found weights from a previous training via `.venv/bin/python eval_heldout.py --adapter ./grpo_checkpoints/final --out eval_trained.jsonl`
 
 
 ### Dependencies
@@ -35,11 +38,17 @@ Because the `GRPOTrainer` from `grpo.py` closely matches the interface for the `
       - You may also need to install a GUI backend, PyQt6 for example, if you run into issues
     - Install deps. with `.venv/bin/pip install pandas matplotlib`
   - For `test_grpo.py` and `test_grpo3.py`
-    - All deps. for `train_grpo.py`
-    - TRL
+    - All deps. for `train_grpo.py` + TRL
     - Install TRL with `.venv/bin/pip install trl`
   - For `test_grpo2.py`
-    - All deps. for `train_grpo.py` - Datasets
+    - All deps. for `train_grpo.py` minus Datasets
+  - For `analyze_run.py`
+    - 
+  - For `eval_heldout.py`
+    - PyTorch
+    - Transformers
+    - Install deps. with `.venv/bin/pip install transformers`
+      - PyTorch installation outlined below
 
 #### PyTorch Installation
 Install one of the following versions of torch:
