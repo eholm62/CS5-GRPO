@@ -12,30 +12,41 @@ p.add_argument("--log_file", nargs="+", required=True, help="One or more .jsonl 
 p.add_argument("--statistic", choices=["reward", "accuracy"], required=True, help="Statistic to display: 'reward' or 'accuracy'")
 args = p.parse_args()
 
-key = "reward" if args.statistic == "reward" else "exact"
 label_name = "Reward" if args.statistic == "reward" else "Exact Match Accuracy"
-bins = 20 if args.statistic == "reward" else 10
 
 plt.figure(figsize=(8, 5))
 print(f"\n{'File':<30} | {'N':>5} | {'Mean Reward':>12} | {'Exact Acc':>10}")
 print("-" * 66)
 
-for path in args.log_file:
+n_files = len(args.log_file)
+bar_width = 0.6 / n_files
+
+for idx, path in enumerate(args.log_file):
     with open(path, encoding="utf-8") as f:
         data = [json.loads(line) for line in f if line.strip()]
     rewards = [d["reward"] for d in data]
     exacts = [d["exact"] for d in data]
-    vals = rewards if key == "reward" else exacts
     n = len(data)
     mean_r = sum(rewards) / n if n else 0.0
     mean_e = sum(exacts) / n if n else 0.0
-    mean_val = mean_r if key == "reward" else mean_e
     print(f"{path:<30} | {n:>5d} | {mean_r:>12.3f} | {mean_e:>10.3f}")
-    plt.hist(vals, bins=bins, alpha=0.6, label=f"{path} (mean={mean_val:.3f})", edgecolor="black")
+
+    if args.statistic == "reward":
+        plt.hist(rewards, bins=20, alpha=0.6, label=path, edgecolor="black")
+    else:
+        c0 = sum(1 for x in exacts if x < 0.5)
+        c1 = sum(1 for x in exacts if x >= 0.5)
+        offset = (idx - (n_files - 1) / 2) * bar_width
+        plt.bar([0 + offset, 1 + offset], [c0, c1], width=bar_width, alpha=0.75,
+                label=path, edgecolor="black")
+
+if args.statistic == "accuracy":
+    plt.xticks([0, 1], ["0", "1"])
 
 plt.xlabel(label_name)
 plt.ylabel("Count")
 plt.title(f"{label_name} Distribution")
-plt.legend()
+if n_files > 1:
+    plt.legend()
 plt.tight_layout()
 plt.show()
