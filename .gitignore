@@ -5,4 +5,4 @@ __pycache__
 *eval.jsonl
 *reward_curve.png
 *grpo_checkpoints
-training_results/weights
+*training_results/weights
