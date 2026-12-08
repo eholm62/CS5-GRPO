@@ -41,7 +41,7 @@ for idx, path in enumerate(args.log_file):
                 label=path, edgecolor="black")
 
 if args.statistic == "accuracy":
-    plt.xticks([0, 1], ["0", "1"])
+    plt.xticks([0, 1], ["Incorrect", "Correct"])
 
 plt.xlabel(label_name)
 plt.ylabel("Count")
